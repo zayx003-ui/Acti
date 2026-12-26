@@ -76,7 +76,7 @@ public class Veille extends JobService {
         } else if (pref.getLong("panne", 0) != dernier) {
             pref.edit().putLong("panne", dernier).apply();
             nm.notify("panne", 1, new Notification.Builder(this, "panne").setSmallIcon(R.drawable.notif)
-                    .setContentTitle("Le bot ne tourne plus").setContentText("Aucun passage depuis plus d'une heure et demie.")
+                    .setContentTitle("😴 Le bot s'est endormi").setContentText("Ouvre ACTI et touche « Vérifier maintenant ».")
                     .setContentIntent(ouvrir).setAutoCancel(true).build());
         }
     }

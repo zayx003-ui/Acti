@@ -327,7 +327,7 @@ class Commandes(Base):
         self.x.now = self.x.now // S.JOUR * S.JOUR + 18 * H
         self.r.resumer()
         self.r.resumer()
-        self.assertEqual(sum(x["titre"] == "Résumé de la semaine" for x in self.r.e["notif"]["liste"]), 1)
+        self.assertEqual(sum("semaine" in x["titre"] for x in self.r.e["notif"]["liste"]), 1)
 
     def test_solde_detaille(self):
         self.x.soldes["ETH"] = [D("0.01"), D(0)]
@@ -356,7 +356,7 @@ class Commandes(Base):
         self.r.lire_prix()
         self.r.annoncer()
         self.r.annoncer()
-        self.assertEqual(titres().count("BTC : prix atteint"), 1)
+        self.assertEqual(sum("🎯 BTC a dépassé" in x for x in titres()), 1)
         self.assertTrue(dire("e", "alerte_off", alerte="b"))
         self.assertEqual(self.r.e["alertes"], [])
         self.assertFalse(dire("f", "objectif", montant=1, mode="sim"))
@@ -364,7 +364,7 @@ class Commandes(Base):
         self.r.sim.e["gagne"] = 1.5
         self.r.annoncer()
         self.r.annoncer()
-        self.assertEqual(titres().count("Simulation : objectif atteint"), 1)
+        self.assertEqual(titres().count("🏆 Simulation : objectif atteint !"), 1)
         self.assertEqual(self.r.vue()["sim"]["btc0"]["partie"], 1)
 
     def test_bilan_du_soir_une_fois(self):
@@ -439,11 +439,11 @@ class Commandes(Base):
         dire("1", "ntfy", mode="discret")
         sujet = self.r.e["ntfy"]["sujet"]
         self.assertRegex(sujet, r"^acti-[0-9a-f]{40}$")
-        self.r.prevenir("Réel : vente BTC", "+0.123 € net. Objectif atteint.")
+        self.r.prevenir("Réel : vente BTC", "‹+0,123 €› net. Prix : 50 000 €.")
         self.r.prevenir("BTC : prix atteint", "50000 €", "marche")
         self.r.envoyer_ntfy(url)
-        self.assertEqual([m["title"] for m in recu], ["ACTI est relié à ntfy", "Réel : vente BTC", "BTC : prix atteint", "Le bot ne tourne plus"])
-        self.assertEqual([recu[1]["message"], recu[2]["message"]], ["••• € net. Objectif atteint.", "50000 €"])
+        self.assertEqual([m["title"] for m in recu], ["👋 ACTI est relié", "Réel : vente BTC", "BTC : prix atteint", "😴 Le bot s'est endormi"])
+        self.assertEqual([recu[1]["message"], recu[2]["message"]], ["••• net. Prix : 50 000 €.", "50000 €"])
         self.assertEqual((recu[-1]["delay"], recu[-1]["sequence_id"]), ("90min", "veille"))
         code[0] = 429
         self.r.prevenir("Essai", "x")

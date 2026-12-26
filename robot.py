@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 import backtest as B
 import strategie as S
-from compte import PLAFOND, Compte, RevolutXReel, Virtuel, neuf
+from compte import PLAFOND, Compte, RevolutXReel, Virtuel, eu, neuf, pc, px
 from prive import ComptePrive
 from revolutx import BASE, ErreurAPI, RevolutX
 
@@ -104,10 +104,12 @@ class Robot:
     def noter(self, texte, niveau="info"):
         self.e["journal"] = ([[self.now(), niveau, texte]] + self.e["journal"])[:300]
 
-    def prevenir(self, titre, texte, canal="bot"):
+    def prevenir(self, titre, texte, canal="bot", urgent=False):
+        clair, cache = (lambda x: re.sub("[‹›]", "", x)), (lambda x: re.sub("‹.*?›", "•••", x))
         n = self.e["notif"]
         n["n"] += 1
-        n["liste"] = (n["liste"] + [{"n": n["n"], "t": self.now(), "titre": titre, "texte": texte, "canal": canal}])[-30:]
+        n["liste"] = (n["liste"] + [{"n": n["n"], "t": self.now(), "titre": clair(titre), "texte": clair(texte), "canal": canal, "urgent": urgent,
+                                    "discret": [cache(titre), cache(texte)]}])[-30:]
 
     def panne(self, ou, err):
         """Note une panne, une seule fois toutes les 6 h pour le même message."""
@@ -200,7 +202,7 @@ class Robot:
                 self._repartir(self.sim, somme, True)
         e["actif"], e["raison"], e["expire"] = True, "", self.now() + 30 * JOUR
         self.noter("Mode RÉEL allumé pour 30 jours", "trade")
-        self.prevenir("Réel allumé", f"{somme:g} € maximum, pendant 30 jours")
+        self.prevenir("▶️ Réel : c'est parti pour 30 jours", f"Je joue avec {eu(somme)} au maximum. Tu peux tout arrêter quand tu veux.")
         return "Le mode réel est allumé"
 
     def _c_reel_off(self, c):
@@ -278,11 +280,11 @@ class Robot:
         self.e["ntfy"] = {**n, "mode": mode, "erreur": None}
         if mode == "off":
             return "ntfy est éteint"
-        self.prevenir("ACTI est relié à ntfy", "Tes notifications arriveront ici.")
+        self.prevenir("👋 ACTI est relié", "Tu sauras ici quand le bot achète, vend ou s'arrête.")
         return "ntfy est allumé"
 
     def _c_ntfy_essai(self, c):
-        self.prevenir("Essai", "Si tu lis ceci, ntfy marche.")
+        self.prevenir("🔔 Essai réussi", "Tes notifications arrivent bien.")
         return "Essai envoyé"
 
     def envoyer_ntfy(self, base=NTFY):
@@ -298,13 +300,11 @@ class Robot:
                 n["sujet"] = None
                 return
             for m in [m for m in self.e["notif"]["liste"] if m["n"] > n["vu"]][-10:]:
-                texte = m["texte"]
-                if n["mode"] == "discret" and m.get("canal") != "marche":
-                    texte = re.sub(r"[+-]?\d[\d.,]* ?€", "••• €", texte)
-                appel({"topic": n["sujet"], "title": m["titre"], "message": texte, "click": PAGE})
+                titre, texte = m.get("discret") or ["ACTI", "Ouvre l'appli pour voir."] if n["mode"] == "discret" else (m["titre"], m["texte"])
+                appel({"topic": n["sujet"], "title": titre, "message": texte, "click": PAGE, "priority": 4 if m.get("urgent") else 3})
                 n["vu"] = m["n"]
             # Programmée dans 90 minutes, repoussée à chaque passage : elle ne part que si le bot s'arrête.
-            appel({"topic": n["sujet"], "title": "Le bot ne tourne plus", "message": "Aucun passage depuis une heure et demie.",
+            appel({"topic": n["sujet"], "title": "😴 Le bot s'est endormi", "message": "Aucun passage depuis 1 h 30. Ouvre ACTI et touche « Vérifier maintenant ».",
                    "click": PAGE, "delay": "90min", "sequence_id": "veille", "priority": 4})
             n["erreur"], n["t"] = None, self.now()
         except urllib.error.HTTPError as err:
@@ -507,7 +507,7 @@ class Robot:
                     self.probleme = texte
                     if c.e["position"] and f"averti:{texte}" not in self.e["erreurs"]:
                         self.e["erreurs"][f"averti:{texte}"] = self.now()
-                        self.prevenir("Réel : attention", "Je n'arrive pas à contrôler la position. Regarde dans Revolut X.")
+                        self.prevenir("⚠️ Réel : regarde Revolut X", "Je n'arrive pas à contrôler ta position. Vérifie qu'elle a bien un stop.", urgent=True)
 
     def tester(self):
         try:
@@ -543,6 +543,17 @@ class Robot:
         c, bid = (self.e.get("courbes", {}).get(p) or {}).get("c") or [], self.prix.get(p, {}).get("bid")
         return 100 * (bid / c[-25] - 1) if bid and len(c) >= 25 and c[-25] else None
 
+    def _sur24(self, p):
+        v = self._var24(p)
+        return "" if v is None else f", {pc(v)} sur 24 h"
+
+    def _avis(self, p):
+        """Ce que pense le bot, sans pousser à acheter."""
+        d = self.e["decisions"].get(p) or {}
+        if any((c.e["position"] or {}).get("paire") == p for c in (self.sim, self.reel)):
+            return "en a déjà"
+        return {"BUY": "y voit un signal d'achat", "BLOCKED": "préfère ne pas y toucher"}.get(d.get("decision"), "n'y voit pas de signal") + f" (note {d.get('score', 0)} sur 100)"
+
     def annoncer(self):
         """Repère Bitcoin, alertes de prix, fortes variations, objectif et bilan du soir."""
         now, e = self.now(), self.e
@@ -557,7 +568,8 @@ class Robot:
         for a in e.get("alertes", []):
             bid = self.prix.get(a["paire"], {}).get("bid")
             if bid and (bid >= a["prix"] if a["sens"] == "haut" else bid <= a["prix"]):
-                self.prevenir(f"{a['paire'].split('-')[0]} : prix atteint", f"{bid:.6g} €, ton alerte était à {a['prix']:.6g} €.", "marche")
+                self.prevenir(f"🎯 {a['paire'].split('-')[0]} {'a dépassé' if a['sens'] == 'haut' else 'est passé sous'} {px(a['prix'])}",
+                              f"Il est à {px(bid)} en ce moment{self._sur24(a['paire'])}.", "marche")
             else:
                 reste.append(a)
         e["alertes"] = reste
@@ -566,12 +578,13 @@ class Robot:
             v = self._var24(p)
             if v is not None and abs(v) >= FORT and f"{p}{v > 0}" not in vus:
                 vus[f"{p}{v > 0}"] = now
-                self.prevenir(f"{p.split('-')[0]} {'monte' if v > 0 else 'baisse'} fort", f"{v:+.1f} % en 24 heures.", "marche")
+                self.prevenir(f"{'🚀' if v > 0 else '📉'} {p.split('-')[0]} {'bondit' if v > 0 else 'chute'} de {pc(abs(v), False)} en 24 h",
+                              f"Il est à {px(self.prix[p]['bid'])}. Le bot {self._avis(p)}.", "marche")
         for k, c in (("sim", self.sim), ("reel", self.reel)):
             but = e.get("buts", {}).get(k)
             if but and not but["t"] and (c.e["actif"] or c.e["position"]) and c.valeur() >= but["montant"]:
                 but["t"] = now
-                self.prevenir(f"{c.nom} : objectif atteint", f"{c.valeur():.2f} € pour un objectif de {but['montant']:.2f} €.")
+                self.prevenir(f"🏆 {c.nom} : objectif atteint !", f"Tu voulais {eu(but['montant'])}, tu es à {eu(c.valeur())}. Tu peux t'en fixer un nouveau.")
         d = datetime.fromtimestamp(now / 1000, ZoneInfo("Europe/Paris"))
         jour = d.strftime("%Y-%m-%d")
         if d.hour >= 20 and e.get("soir") != jour:
@@ -580,8 +593,12 @@ class Robot:
                 nb = sum(t["sortie"] >= minuit for t in c.e["trades"])
                 if c is self.reel and not (nb or c.e["actif"] or c.e["position"]):
                     continue
-                m.append(f"{c.nom} : {c.valeur():.2f} €, {self._du_jour(c, minuit):+.2f} € aujourd'hui, {nb} trade{'s' if nb > 1 else ''} fini{'s' if nb > 1 else ''}.")
-            self.prevenir("Bilan du jour", " ".join(m), "bilan")
+                v = self._du_jour(c, minuit)
+                m.append((c.nom, 100 * v / (c.valeur() - v or 1), f"{c.nom} : {eu(v, True)} aujourd'hui, tu en es à {eu(c.valeur())}. "
+                          + (f"{nb} vente{'s' if nb > 1 else ''}." if nb else f"Il garde du {c.e['position']['paire'].split('-')[0]}." if c.e["position"] else "Rien vendu.")))
+            nom, v, _ = m[-1]  # le réel s'il tourne, sinon la simulation
+            titre = f"journée calme ({nom.lower()})" if abs(v) < .05 else f"{pc(v)} aujourd'hui ({nom.lower()})"
+            self.prevenir(f"🌙 {titre[0].upper()}{titre[1:]}", "\n".join(x[2] for x in m), "bilan")
 
     def _du_jour(self, c, minuit):
         avant = [v for t, v in c.e["courbe"] if t < minuit]
@@ -599,10 +616,10 @@ class Robot:
             if c is self.reel and not tr and not c.e["actif"]:
                 continue
             g = sum(t["pnl"] > 0 for t in tr)
-            morceaux.append(f"{c.nom} : {len(tr)} trade(s), {g} gagnant(s), {sum(t['pnl'] for t in tr):+.2f} €."
-                            if tr else f"{c.nom} : aucun trade, le bot a attendu.")
-        self.e["resume"] = {"t": self.now(), "texte": " ".join(morceaux)}
-        self.prevenir("Résumé de la semaine", " ".join(morceaux), "bilan")
+            morceaux.append(f"{c.nom} : {g} vente{'s' if g > 1 else ''} gagnante{'s' if g > 1 else ''} sur {len(tr)}, {eu(sum(t['pnl'] for t in tr), True)}."
+                            if tr else f"{c.nom} : aucune vente, le bot a attendu.")
+        self.e["resume"] = {"t": self.now(), "texte": re.sub("[‹›]", "", " ".join(morceaux))}
+        self.prevenir("📅 Ta semaine avec le bot", "\n".join(morceaux), "bilan")
 
     # ------------------------------------------------------------------- page
     def vue(self):

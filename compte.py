@@ -20,6 +20,23 @@ def _arrondi(x, pas, sens=ROUND_DOWN):
     return (Decimal(repr(float(x))) / pas).to_integral_value(sens) * pas
 
 
+# --- écriture des notifications. Ce qui est entre ‹ › est un montant à toi : masqué en mode discret.
+def fr(x, d=2, signe=False):
+    return f"{x:{'+' if signe else ''},.{d}f}".replace(",", " ").replace(".", ",")
+
+
+def eu(x, signe=False):
+    return "‹" + fr(x, 3 if 0.0005 <= abs(x) < 1 and abs(x * 100 - round(x * 100)) > .02 else 2, signe) + " €›"
+
+
+def px(x):
+    return fr(x, 0 if x >= 1000 else 2 if x >= 1 else 5) + " €"
+
+
+def pc(x, signe=True):
+    return fr(x, 1, signe) + " %"
+
+
 def _txt(d):
     return format(d, "f")
 
@@ -313,7 +330,7 @@ class Compte:
         if self.e["actif"]:
             self.e["actif"], self.e["raison"] = False, raison
             self.noter(f"{self.nom} arrêté : {raison}", "alerte")
-            self.prevenir(f"{self.nom} : arrêt", raison)
+            self.prevenir(f"🛑 {self.nom} : le bot n'achète plus", f"{raison[0].upper()}{raison[1:].rstrip('.')}. Il te reste {eu(self.valeur())}.", urgent=self.nom == "Réel")
 
     def interdits(self, now):
         """Pourquoi le bot n'a pas le droit d'acheter maintenant."""
@@ -427,8 +444,9 @@ class Compte:
         e["vu"] = i["now"]
         self.noter(f"{self.nom} : ACHAT {p['paire']}, {p['paye']:.2f} € à {p['entree_prix']:.6g}", "trade")
         if self._proteger(p, i):
-            self.prevenir(f"{self.nom} : achat {p['paire'].split('-')[0]}",
-                          f"{p['paye']:.2f} €, stop -{100 * n['stop_rel']:.1f} %, objectif +{100 * n['objectif_rel']:.1f} %")
+            self.prevenir(f"🛒 {self.nom} : j'ai acheté {p['paire'].split('-')[0]}",
+                          f"{eu(p['paye'])} misés à {px(p['entree_prix'])}. Je vends à {px(p['objectif'])} si ça monte ({pc(100 * n['objectif_rel'])}), "
+                          f"ou à {px(p['stop'])} si ça baisse ({pc(-100 * n['stop_rel'])}).")
         self.enregistrer()
 
     def _proteger(self, p, i):
@@ -449,7 +467,8 @@ class Compte:
             self._cloturer(self.c.vendre(p, motif, now, {**infos[p["paire"]], "now": now}))
         except ErreurAPI as err:
             self.noter(f"{self.nom} : vente {p['paire']} pas encore faite ({err})", "alerte")
-            self.prevenir(f"{self.nom} : attention", f"Vente {p['paire']} pas encore faite. Vérifie dans Revolut X.")
+            self.prevenir(f"⚠️ {self.nom} : vente de {p['paire'].split('-')[0]} pas encore faite",
+                          "Je réessaie au prochain passage." + (" Vérifie dans l'appli Revolut X." if self.c.reel else ""), urgent=self.c.reel)
             if self.c.reel and not p.get("protection"):
                 try:
                     p["protection"] = self.c.proteger(p, {**infos[p["paire"]], "now": now})
@@ -467,7 +486,10 @@ class Compte:
         e["gagne"] += t["pnl"]
         e["position"] = None
         self.noter(f"{self.nom} : VENTE {p['paire']}, {t['pnl']:+.3f} € net ({v['motif']})" + (" (estimation)" if inconnu else ""), "trade")
-        self.prevenir(f"{self.nom} : vente {p['paire'].split('-')[0]}", f"{t['pnl']:+.3f} € net. {v['motif']}.")
+        h = (t["sortie"] - t["entree"]) / HEURE
+        fin = {"Objectif atteint": "Objectif touché", "Stop-loss": "Le stop a coupé la perte" if t["pnl"] <= 0 else "Le stop a joué"}.get(v["motif"], v["motif"])
+        self.prevenir(f"{'✅' if t['pnl'] > 0 else '🔻'} {self.nom} : {p['paire'].split('-')[0]} vendu, {'≈ ' if inconnu else ''}{pc(100 * t['pnl'] / t['paye'])}",
+                      f"{fin} après {fr(h, 0) + ' h' if h >= 1 else 'moins d’une heure'}. Résultat : {eu(t['pnl'], True)}, frais compris. Tu en es à {eu(self.valeur())}.")
         if inconnu:
             self.arreter("une position a été vendue en dehors du bot")
         self.enregistrer()
