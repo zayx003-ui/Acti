@@ -187,6 +187,30 @@ class Reel(Base):
         self.assertFalse(self.r.reel.e["actif"])
         self.assertTrue(self.r.reel.e["trades"][-1]["estime"])
 
+    def test_crypto_surveillee_seulement(self):
+        """Une crypto ajoutée est montrée, mais ni achetée, ni attendue, tant qu'elle n'est pas cochée."""
+        self.assertNotIn("SUI", self.r.e["reglages"]["cryptos"])
+        self.x.b["SUI-EUR"] = marche(3100, 5, .5)
+        self.x.b["NEAR-EUR"] = marche(3100, 6, 2.)
+        vraies = self.r.client.bougies  # NEAR : aucun échange depuis 4 h
+        self.r.client.bougies = lambda p, *a: [z for z in vraies(p, *a) if p != "NEAR-EUR" or z[0] < self.x.now - 4 * H]
+        pauses, vus = [], []
+        self.r.attendre = pauses.append
+        vrai = S.decider
+        S.decider = lambda *a, **k: {**vrai(*a, **k), "decision": "BUY", "blocages": []}
+        self.r._proposer = lambda d: vus.append(d["paire"])
+        try:
+            self.r.e["heure_faite"] = 0
+            self.r.lire_marche()
+            self.r.analyser()
+        finally:
+            S.decider = vrai
+        self.assertEqual(set(vus), {"BTC-EUR", "ETH-EUR"})
+        self.assertEqual(pauses, [])
+        self.assertEqual(self.r.e["decisions"]["SUI-EUR"]["decision"], "BLOCKED")
+        self.assertIn("SUI-EUR", self.r.e["courbes"])
+        self.assertEqual(self.r.e["decisions"]["NEAR-EUR"]["blocages"], ["Données périmées ou absentes"])
+
     def test_ne_touche_pas_aux_autres_cryptos(self):
         self.x.soldes["BTC"] = [D("0.5"), D(0)]
         self.allumer()
@@ -356,7 +380,7 @@ class Commandes(Base):
         self.assertTrue(dire("a", "alerte", paire="BTC-EUR", prix=b * 1.01, vu=b))
         self.assertTrue(dire("b", "alerte", paire="BTC-EUR", prix=b * .9, vu=b))
         self.assertFalse(dire("c", "alerte", paire="BTC-EUR", prix="1", vu=b))
-        self.assertFalse(dire("d", "alerte", paire="PEPE-EUR", prix=1, vu=2))
+        self.assertFalse(dire("d", "alerte", paire="ZZZ-EUR", prix=1, vu=2))
         self.r.annoncer()
         self.assertEqual(len(self.r.e["alertes"]), 2)
         self.x.bouger("BTC-EUR", b * 1.02)

@@ -23,7 +23,19 @@
 <g class="o o-cafe"><path d="M76 82h20v13q0 7-10 7t-10-7Z" fill="#fff"/><path d="M96 85q8 0 7 6t-8 5" fill="none" stroke="#fff" stroke-width="3"/><path class="vapeur" d="M82 78q-3-4 0-8M90 78q-3-4 0-8" fill="none" stroke="#c9cdd0" stroke-width="2.500" stroke-linecap="round"/></g>
 <g class="o o-peche"><path d="M86 86L116 50" stroke="#9a6a34" stroke-width="3" stroke-linecap="round"/><g class="fil"><path d="M116 50V98" stroke="#c9cdd0" stroke-width="1.200"/><circle cx="116" cy="103" r="6" fill="#ffd24a" stroke="#a8741d" stroke-width="1.500"/></g></g>
 <g class="o o-zen"><ellipse cx="60" cy="120" rx="34" ry="4" fill="#dcb25a" opacity=".45"/><circle cx="60" cy="70" r="56" fill="none" stroke="#dcb25a" stroke-width="1.500" opacity=".5"/></g>
-<g class="o o-crypto"><circle cx="98" cy="58" r="17" fill="#ffd24a" stroke="#a8741d" stroke-width="2"/><text class="sym" x="98" y="62.500" text-anchor="middle">BTC</text></g>`;
+<g class="o o-crypto"><circle cx="98" cy="58" r="17" fill="#ffd24a" stroke="#a8741d" stroke-width="2"/><text class="sym" x="98" y="62.500" text-anchor="middle">BTC</text></g>
+<g class="o o-jongle"><circle cx="32" cy="86" r="8"/><circle cx="32" cy="86" r="8"/><circle cx="32" cy="86" r="8"/></g>
+<g class="o o-surf"><path class="vague" d="M-20 126q12-13 24 0t24 0 24 0 24 0 24 0 24 0 24 0" fill="none" stroke="#35c791" stroke-width="5" stroke-linecap="round"/><path d="M22 117Q60 128 100 113Q94 126 60 127Q32 127 22 117Z" fill="#f0efec" stroke="#a8741d" stroke-width="1.500"/></g>
+<g class="o o-fusee"><path class="feu" d="M42 118Q46 134 40 142Q52 140 54 152Q60 142 66 152Q68 140 80 142Q74 134 78 118Z" fill="#f0892f"/><path class="feu" d="M50 118Q52 130 49 134Q57 133 60 142Q63 133 71 134Q68 130 70 118Z" fill="#ffe08a"/></g>
+<g class="o o-pluie"><path d="M93 84L78 0" stroke="#c9cdd0" stroke-width="3" stroke-linecap="round"/><path d="M12 28Q28-24 78-22T134 6Q118 2 108 12Q92 4 78 17Q60 10 46 23Q28 16 12 28Z" fill="#4c7fc4"/><path d="M78-22Q58-8 46 23M78-22Q82-4 78 17M78-22Q104-10 108 12" fill="none" stroke="#2f558a" stroke-width="1.500"/><g class="gouttes"><path d="M4 34v9M-6 62v9M8 88v9M118 34v9M126 66v9M114 96v9"/></g></g>
+<g class="o o-manette"><path d="M38 88Q40 80 50 82H70Q80 80 82 88L86 104Q86 112 78 110L72 103H48L42 110Q34 112 34 104Z" fill="#2b2f36" stroke="#dcb25a" stroke-width="1.500"/><path d="M47 88v8M43 92h8" stroke="#f0efec" stroke-width="2.500"/><circle class="bt1" cx="70" cy="95" r="2.600" fill="#35c791"/><circle class="bt2" cx="76" cy="90" r="2.600" fill="#ff6f77"/></g>
+<g class="o o-boxe"><g class="gg"><circle cx="30" cy="84" r="12" fill="#c8323c"/><path d="M22 92h15" stroke="#fff" stroke-width="3"/></g><g class="gd"><circle cx="90" cy="84" r="12" fill="#c8323c"/><path d="M83 92h15" stroke="#fff" stroke-width="3"/></g></g>
+<g class="o o-yoyo"><path class="corde" d="M106 86V120" stroke="#c9cdd0" stroke-width="1.500"/><g class="disque"><circle cx="106" cy="88" r="8" fill="#ff6f77"/><circle cx="106" cy="88" r="3" fill="#ffd24a"/></g></g>
+<g class="o o-parachute"><path d="M14-8L46 40M106-8L74 40M60-8V28" stroke="#c9cdd0" stroke-width="1.500"/><path d="M4-6Q10-52 60-52T116-6Q102-14 88-6Q74-14 60-6Q46-14 32-6Q18-14 4-6Z" fill="#dcb25a"/><path d="M32-6Q36-44 60-52Q84-44 88-6Q74-14 60-6Q46-14 32-6Z" fill="#f0efec"/></g>
+<g class="o o-selfie"><rect x="99" y="38" width="15" height="25" rx="3" fill="#2b2f36" stroke="#c9cdd0" stroke-width="1.500"/><circle cx="106.500" cy="44" r="2" fill="#7fd4ff"/><circle class="flash" cx="106" cy="50" r="26" fill="#fff"/></g>
+<g class="o o-arrose"><path d="M-8 112h22l-3 13H-5Z" fill="#a9683a"/><g class="plante"><path d="M3 112Q2 96 4 84" fill="none" stroke="#35c791" stroke-width="3" stroke-linecap="round"/><path d="M3 102q-11-2-12-10q11 0 12 10M3 97q10-1 12-9q-10-1-12 9" fill="#35c791"/><circle cx="4" cy="77" r="9" fill="#ffd24a" stroke="#a8741d" stroke-width="1.500"/></g><path d="M22 82h17v15H22ZM22 88L10 78M39 84q8 6 0 11" fill="#7f95a8" stroke="#7f95a8" stroke-width="3" stroke-linejoin="round"/><g class="gouttes"><path d="M8 82v5M4 88v5M11 90v5"/></g></g>
+<g class="o o-telescope"><path d="M106 84L96 122M106 84L117 122M106 84V122" stroke="#8d8c86" stroke-width="3" stroke-linecap="round"/><g class="tube"><path d="M80 80L118 58L124 69L86 90Z" fill="#7a4fd0"/><path d="M116 57l7-4 8 14-7 4Z" fill="#dcb25a"/></g></g>
+<circle class="o o-bulle" cx="60" cy="69" r="13" fill="#ff9ec4" stroke="#fff" stroke-opacity=".6" stroke-width="1.500"/>`;
   const DESSIN = `<svg viewBox="0 0 120 130" aria-hidden="true"><ellipse class="ombre" cx="60" cy="123" rx="27" ry="3.500"/>
 <g class="tout"><g class="t t-cape"><path d="M38 80Q60 74 82 80L104 116Q92 112 84 120Q72 113 60 121Q48 113 36 120Q28 112 16 116Z" fill="#b3262f"/></g>${I('piedg', 'pied g')}${I('piedd', 'pied d')}${I('antenne', 'antenne')}${I('corps', 'corps')}
 <g class="ecran"><g class="visage"><g class="suit"><g class="yeux">${OEIL(48.5, -.7)}${OEIL(71.5, .7)}</g>
@@ -32,9 +44,11 @@
 <path class="larme" d="M80 58q5 8 0 10q-5-2 0-10"/>${I('brasg', 'bras g')}${I('brasd', 'bras d')}${OBJETS}<g class="loupe"><circle cx="104" cy="66" r="10"/><path d="M102 76L99 87"/></g></g>
 <g class="zzz"><path d="M88 26h8l-8 9h8"/><path d="M100 10h10l-10 11h10"/></g><g class="bulles"><circle cx="90" cy="24" r="3.500"/><circle cx="101" cy="16" r="4.500"/><circle cx="111" cy="6" r="5"/></g>
 <g class="etoiles"><path d="M14 30l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M106 24l2.500 6 6 2.500-6 2.500-2.500 6-2.500-6-6-2.500 6-2.500z"/><path d="M24 6l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g><path class="oh" d="M102 10v16M102 35v.5"/></svg>`;
-  const DUREES = { cligne: 260, regarde: 1800, penche: 1500, coucou: 1700, saute: 750, danse: 2400, baille: 2000, parle: 2200, gagne: 3200, triste: 3000, surpris: 900, marche: 700, charme: 1300, rit: 1500, tournis: 2200, tombe: 1100, montre: 3000, achat: 4200, pieces: 4200, journal: 5000, muscu: 4000, cafe: 4600, peche: 5200, zen: 5600 };
-  const HASARD = ['cligne', 'cligne', 'cligne', 'regarde', 'penche', 'baille', 'danse', 'coucou', 'saute', 'charme', 'pieces', 'journal', 'muscu', 'cafe', 'peche', 'zen'];
+  const DUREES = { cligne: 260, regarde: 1800, penche: 1500, coucou: 1700, saute: 750, danse: 2400, baille: 2000, parle: 2200, gagne: 3200, triste: 3000, surpris: 900, marche: 700, charme: 1300, rit: 1500, tournis: 2200, tombe: 1100, montre: 3000, achat: 4200, pieces: 4200, journal: 5000, muscu: 4000, cafe: 4600, peche: 5200, zen: 5600, jongle: 4500, surf: 5000, fusee: 3600, pluie: 5000, applaudit: 2200, moonwalk: 3200, roulade: 1300, cachette: 4200, manette: 5000, boxe: 3200, yoyo: 4500, parachute: 3400, reverence: 2200, selfie: 2800, robot: 4000, arrose: 5000, telescope: 5000, bulle: 3400 };
+  const HASARD = ['cligne', 'cligne', 'cligne', 'regarde', 'penche', 'baille', 'danse', 'coucou', 'saute', 'charme', 'pieces', 'journal', 'muscu', 'cafe', 'peche', 'zen', 'jongle', 'surf', 'fusee', 'pluie', 'applaudit', 'moonwalk', 'roulade', 'cachette', 'manette', 'boxe', 'yoyo', 'reverence', 'selfie', 'robot', 'arrose', 'telescope', 'bulle'];
   const lire = k => { try { return localStorage.getItem('acti.' + k); } catch { return null; } }, ecrire = (k, v) => { try { localStorage.setItem('acti.' + k, v); } catch { /* sans mémoire */ } };
+  /* Au hasard, sans refaire une des six dernières (cligner est toujours permis). */
+  let recents = []; const tirer = () => { const l = HASARD.filter(a => a === 'cligne' || !recents.includes(a)), a = l[Math.random() * l.length | 0]; if (a !== 'cligne') recents = [a, ...recents].slice(0, 6); return a; };
   const calme = matchMedia('(prefers-reduced-motion:reduce)');
   const el = document.createElement('button'); el.id = 'pepite'; el.className = 'pep'; el.type = 'button'; el.innerHTML = DESSIN; el.setAttribute('aria-label', 'Pépite : ouvrir le chat');
   const mot = document.createElement('div'); mot.id = 'pep-mot'; mot.setAttribute('role', 'status');
@@ -88,7 +102,7 @@
 
   addEventListener('resize', () => placer());
   addEventListener('pointerdown', () => { dernier = Date.now(); }, { passive: true });
-  setInterval(() => { if (document.hidden || calme.matches || Date.now() < fin + 400) return; if (etat || prise) return; if (Math.random() < .6) jouer(HASARD[Math.random() * HASARD.length | 0]); }, 2600);
+  setInterval(() => { if (document.hidden || calme.matches || Date.now() < fin + 400) return; if (etat || prise) return; if (Math.random() < .6) jouer(tirer()); }, 2600);
 
   window.PEPITE = {
     jouer, dire, son, vibre, ouvrirChat,
@@ -104,5 +118,5 @@
     masquer(oui) { masque = !!oui; el.hidden = cache(); mot.classList.remove('la'); },
     affiche: () => lire('pepite') !== 'non', afficher(oui) { ecrire('pepite', oui ? 'oui' : 'non'); el.hidden = !oui; mot.classList.remove('la'); if (oui) jouer('coucou'); },
   };
-  el.hidden = cache(); placer(); poser('respire'); if (!cache()) jouer('tombe');
+  el.hidden = cache(); placer(); poser('respire'); if (!cache()) jouer(Math.random() < .5 ? 'tombe' : 'parachute');
 })();

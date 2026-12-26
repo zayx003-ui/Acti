@@ -46,7 +46,7 @@
       const c = S[k], p = c.position, cle = 'pos.' + k, vu = lire(cle), id = p ? String(p.entree) : '';
       if (vu !== null && id && vu !== id) { PEPITE.crypto(p.paire.split('-')[0]); PEPITE.son('achat'); dire(`${n} : achat de ${p.paire.split('-')[0]}`); } if (vu !== id) ecrire(cle, id);
       const t = c.trades[0], ct = 'trade.' + k, vt = lire(ct);
-      if (t && vt !== null && vt !== t.id) { const g = t.pnl > 0, s = t.paire.split('-')[0]; PEPITE.jouer(g ? 'gagne' : 'triste'); PEPITE.son(g ? 'gagne' : 'triste'); PEPITE.vibre(g ? [20, 40, 20] : 30); dire(`${n} : ${s} ${g ? 'gagné !' : 'perdu.'} ${G(t.pnl).replace(/<[^>]+>/g, '')}`); if (g) dire(`${t.motif}. Bien joué, le bot`); else { dire(PERTE[t.motif] || t.motif + '.'); dire(`Il reste ${A(c.valeur)}. Ça arrive, chef.`, 6000); } }
+      if (t && vt !== null && vt !== t.id) { const g = t.pnl > 0, s = t.paire.split('-')[0]; PEPITE.jouer(g ? tire(['gagne', 'fusee', 'applaudit']) : 'triste'); PEPITE.son(g ? 'gagne' : 'triste'); PEPITE.vibre(g ? [20, 40, 20] : 30); dire(`${n} : ${s} ${g ? 'gagné !' : 'perdu.'} ${G(t.pnl).replace(/<[^>]+>/g, '')}`); if (g) dire(`${t.motif}. Bien joué, le bot`); else { dire(PERTE[t.motif] || t.motif + '.'); dire(`Il reste ${A(c.valeur)}. Ça arrive, chef.`, 6000); } }
       if (!t ? vt !== '' : vt !== t.id) ecrire(ct, t?.id || '');
       if (!c.actif) continue;
       const seuil = c.somme * S.reglages.perte_totale / 100, perdu = c.somme - c.valeur;
@@ -59,7 +59,7 @@
 
   window.VIE = {
     bonjour, nouvelles, habiller, dire,
-    page(e) { if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
+    page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Assistant: 'reverence' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
     anniversaire: v => v === undefined ? lire('fete') || '' : ecrire('fete', v),
   };
   setInterval(() => { if (document.hidden || PEPITE.ouvert() || PEPITE.inactif() < 9e4 || !auPlus('blague', 18e5)) return; dire(tire(BLAGUES), 4500); }, 3e4);

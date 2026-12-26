@@ -32,7 +32,9 @@ from prive import ComptePrive
 from revolutx import BASE, ErreurAPI, RevolutX
 
 HEURE, JOUR = S.HEURE, S.JOUR
-UNIVERS = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LTC", "DOT"]
+CLASSIQUES = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LTC", "DOT"]
+# Ajoutées le 26/12/2026 parmi les paires en euros les plus échangées de Revolut X. Surveillées, jamais achetées sans être cochées.
+UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "ALGO", "XLM", "BCH", "ONDO", "FET", "HBAR"]
 TOURS, MINI = 600_000, 14
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
@@ -47,7 +49,7 @@ PROFILS = {  # stop en x ATR, part du capital, perte totale %, trades/jour, scor
 BORNES = {"somme": (1, PLAFOND, "Somme"), "stop": (0.5, 15, "Stop-loss"), "objectif": (1, 50, "Objectif"),
           "perte_totale": (5, 60, "Perte totale"), "trades_jour": (1, 10, "Trades par jour"), "part": (10, 100, "Part par trade")}
 DEPART = {"somme": 2, "stop": None, "objectif": None, "perte_totale": 25, "trades_jour": 2, "part": 75,
-          "profil": "equilibre", "cryptos": list(UNIVERS)}
+          "profil": "equilibre", "cryptos": list(CLASSIQUES)}
 
 
 # ------------------------------------------------------------- chiffrement
@@ -401,21 +403,37 @@ class Robot:
                 for p in self.infos:
                     self._courbe(p, self.client.bougies(p, cible - 170 * HEURE, self.now()))
             return
-        absentes = list(self.infos)
-        for _ in range(10):
+        choisies = [p for p in self.infos if p == "BTC-EUR" or p.split("-")[0] in self.e["reglages"]["cryptos"]]
+        choix = self._analyser_lot(choisies, cible, 10)
+        self.e["heure_faite"] = cible
+        for d in sorted(choix, key=lambda d: -d["score"]):
+            self._proposer(d)
+        try:  # cryptos seulement surveillées : après les achats éventuels, et sans pouvoir gêner la suite
+            self._analyser_lot([p for p in self.infos if p not in choisies], cible, 1)
+        except Exception as err:
+            self.panne("Cryptos surveillées", err)
+        self.noter(f"Analyse : {len(self.infos)} cryptos, {len(choix)} signal(s) d'achat")
+
+    def _analyser_lot(self, paires, cible, essais):
+        """Décision pour chaque paire ; renvoie celles à proposer à l'achat."""
+        if not paires:
+            return []
+        absentes = list(paires)
+        for k in range(essais):
             for p in list(absentes):
                 b = self.client.bougies(p, cible - 120 * JOUR, self.now())
                 if b and b[-1][0] == cible:
                     self.series[p] = S.analyser(b)
-                    self._courbe(p, b)
                     absentes.remove(p)
+                self._courbe(p, b)
             if not absentes:
                 break
-            self.attendre(30)  # Revolut X publie parfois ses bougies avec un peu de retard
+            if k < essais - 1:
+                self.attendre(30)  # Revolut X publie parfois ses bougies avec un peu de retard
         self.lire_prix()
         btc = self.series.get("BTC-EUR")
         choix, cfg = [], self.cfg()
-        for p in self.infos:
+        for p in paires:
             t = self.prix.get(p)
             if p not in self.series or not t:
                 d = {"decision": "BLOCKED", "score": 0, "strategie": None, "pour": [], "contre": [],
@@ -438,10 +456,7 @@ class Robot:
                     self.e.setdefault("attentes", {})[p] = S.attentes(f, len(f["t"]) - 1)
                 except Exception as err:
                     self.panne("Signaux passés", err)
-        self.e["heure_faite"] = cible
-        for d in sorted(choix, key=lambda d: -d["score"]):
-            self._proposer(d)
-        self.noter(f"Analyse : {len(self.infos)} cryptos, {len(choix)} signal(s) d'achat")
+        return choix
 
     def _courbe(self, p, b):
         """Prix de clôture des 7 derniers jours, heure par heure, sans trou."""
@@ -585,6 +600,8 @@ class Robot:
         e["alertes"] = reste
         vus = e["mouvements"] = {k: t for k, t in e.get("mouvements", {}).items() if now - t < JOUR}
         for p in self.infos:
+            if p.split("-")[0] not in e["reglages"]["cryptos"]:
+                continue  # pas d'alerte pour une crypto non cochée : elles bougent trop souvent
             v = self._var24(p)
             if v is not None and abs(v) >= FORT and f"{p}{v > 0}" not in vus:
                 vus[f"{p}{v > 0}"] = now
@@ -653,7 +670,7 @@ class Robot:
                     "frais": sum(t["frais"] for t in tr) + (e["position"] or {}).get("frais", 0)}
         return {"now": now, "erreur": self.probleme, "sim": compte(self.sim), "reel": compte(self.reel),
                 "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
-                "profils": PROFILS, "bornes": BORNES, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
+                "profils": PROFILS, "bornes": BORNES, "classiques": CLASSIQUES, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p),
                             "h": self.e.get("courbes", {}).get(p), "sig": self.e.get("signaux", {}).get(p),
                             "att": self.e.get("attentes", {}).get(p)} for p in self.infos],

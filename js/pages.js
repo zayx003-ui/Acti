@@ -140,10 +140,11 @@ ${S.reel.actif || S.reel.nb || S.reel.position ? compte('RÉEL (vrais euros), ' 
 Solde Revolut X : ${S.solde?.total != null ? `${eur(S.solde.total)}, dont ${eur(S.solde.eur)} libres` : 'inconnu'}.
 Réglages : style ${{ prudent: 'Prudent', equilibre: 'Équilibré', risque: 'Risqué' }[r.profil] || r.profil}, somme en réel ${eur(r.somme)}, part par achat ${r.part} %, arrêt si perte totale de ${r.perte_totale} %, ${r.trades_jour} trades par jour au maximum.
 Limites : ${S.bornes.somme[1]} € maximum en réel, une seule crypto à la fois, vente après 4 jours au plus.
-CRYPTOS (prix, variation sur 24 h, note du bot sur 100, avis) :
-${bouge('j').map(x => `${sym(x.paire)} : ${price(x.bid)} €, ${pct(x.v)}, note ${x.d?.score ?? '?'}. ${pourquoi(x.d)}`).join('\n')}
 Fonctionnement : à chaque passage, il lit les prix ; une fois par heure, il cherche un signal (reprise de tendance, record sur 48 h avec du volume, ou rebond après une forte baisse). Il achète si la note et les sécurités sont bonnes, puis pose un stop et un objectif.
-Où aller : somme et réglages = Réglages ; tout arrêter = Accueil, bouton Arrêt d'urgence ; ce que le bot attend pour acheter = Plus, Graphiques ; argent de la simulation = Accueil, Simulation.`;
+Où aller : somme et réglages = Réglages ; tout arrêter = Accueil, bouton Arrêt d'urgence ; ce que le bot attend pour acheter = Plus, Graphiques ; argent de la simulation = Accueil, Simulation.
+CRYPTOS que le bot peut acheter (prix, variation sur 24 h, note du bot sur 100, avis) :
+${bouge('j').filter(x => r.cryptos.includes(sym(x.paire))).map(x => `${sym(x.paire)} : ${price(x.bid)} €, ${pct(x.v)}, note ${x.d?.score ?? '?'}. ${pourquoi(x.d)}`).join('\n')}
+CRYPTOS seulement surveillées, à cocher dans Réglages : ${bouge('j').filter(x => !r.cryptos.includes(sym(x.paire))).map(x => `${sym(x.paire)} ${price(x.bid)} €, ${pct(x.v)}`).join(' ; ') || 'aucune'}.`;
 }
 const ASTUCES = ['Le stop reste actif même si le bot dort.', 'Ne rien acheter, c’est aussi une décision.', 'Les frais comptent : trop de trades, moins de gains.', 'La simulation ne coûte rien. Profites-en.', 'Personne ne connaît le prix de demain.', 'Touche une crypto pour voir sa fiche.', 'Une promesse de gain sûr ? C’est une arnaque.', 'Ne mets que ce que tu peux perdre.'];
 const RAPIDES = ['Où en est mon argent ?', 'Pourquoi il n’achète pas ?', 'Résume ma journée', 'Explique mon dernier trade', 'Explique cette page'];

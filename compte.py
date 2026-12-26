@@ -1,5 +1,6 @@
 """Un portefeuille du bot. La même classe sert à la simulation et au réel :
 seul le « courtier » change (virtuel ou Revolut X)."""
+import math
 import time
 import uuid
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
@@ -30,6 +31,8 @@ def eu(x, signe=False):
 
 
 def px(x):
+    if 0 < x < .001:  # PEPE et compagnie : quatre chiffres utiles
+        return fr(x, 3 - math.floor(math.log10(x))) + " €"
     return fr(x, 0 if x >= 1000 else 2 if x >= 1 else 5) + " €"
 
 
