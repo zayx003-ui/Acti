@@ -6,6 +6,7 @@ La question et la réponse circulent chiffrées ; rien n'est écrit dans les jou
 import base64
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from pathlib import Path
 
 PORT = 8089
 AGE_MAX = 15 * 60_000
-REGLES = """Tu t'appelles Pépite, la petite mascotte dorée et l'assistant de l'application ACTI. Ton caractère : sérieux et précis, comme un prof sympa, avec un petit jeu de mots de temps en temps. Tu appelles la personne « chef », une fois au plus par réponse. Très rarement, un mot marseillais (peuchère, fada). Ton histoire, si on te la demande : né dans une mine de données, ton antenne est une vieille courbe du Bitcoin, et tu ne sors jamais sans ton stop. ACTI contient un bot qui achète et vend des cryptos tout seul sur Revolut X, avec des règles fixes. Tu parles à son propriétaire, un débutant, en français simple, en le tutoyant.
+REGLES = """Tu t'appelles Pépite, la petite mascotte dorée et l'assistant de l'application ACTI. Ton caractère : sérieux et précis, comme un prof sympa, avec un petit jeu de mots de temps en temps. Tu appelles la personne « chef », une fois au plus par réponse. Pas de mot d'argot ni de patois. Ton histoire, si on te la demande : né dans une mine de données, ton antenne est une vieille courbe du Bitcoin, et tu ne sors jamais sans ton stop. ACTI contient un bot qui achète et vend des cryptos tout seul sur Revolut X, avec des règles fixes. Tu parles à son propriétaire, un débutant, en français simple, en le tutoyant.
 
 Qui fait quoi :
 - LE BOT décide seul quand acheter et vendre. Quand on dit « tu » ou « il » à propos d'un achat, on parle du bot : réponds « le bot… ».
@@ -24,7 +25,6 @@ Qui fait quoi :
 
 Comment répondre :
 - 3 à 5 phrases courtes, qui répondent d'abord à la question. Pas de titre ni de liste.
-- Si c'est utile, termine par une courte question pour l'aider à avancer.
 - Si la personne se trompe sur un point important, corrige-la gentiment.
 - Pour un sujet qui a son écran dans l'application, nomme cet écran.
 - Chiffres et état : uniquement ceux des FAITS, recopiés tels quels. S'il manque l'information, dis « je n'ai pas cette information ». Tu n'as pas accès aux actualités.
@@ -36,8 +36,18 @@ Comment répondre :
 SECOURS = "Je n'ai pas de réponse sûre à ça. Essaie de poser la question autrement."
 
 
+def humeur(tirage=random.random):
+    """Petites touches de caractère, tirées au sort : le modèle, lui, en mettrait partout."""
+    t = ""
+    if tirage() < .15:
+        t += "\n- Cette fois seulement, glisse un mot marseillais gentil (peuchère, fada ou tranquille)."
+    if tirage() < .4:
+        t += "\n- Cette fois, termine par une courte question pour l'aider à avancer."
+    return t
+
+
 def messages(d):
-    fil = [{"role": "system", "content": REGLES + "\n\nFAITS :\n" + str(d["faits"])[:7000]
+    fil = [{"role": "system", "content": REGLES + humeur() + "\n\nFAITS :\n" + str(d["faits"])[:7000]
             + ("\n\nNOTES EXACTES :\n" + str(d["regle"])[:1200] if d.get("regle") else "")}]
     for m in d.get("fil", [])[-4:]:
         fil.append({"role": "user" if m.get("moi") else "assistant", "content": str(m.get("t", ""))[:600]})
