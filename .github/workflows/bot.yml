@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
     paths-ignore: ["android/**", ".github/workflows/apk.yml", "README.md"]
+  workflow_run:  # si Pages est réglé sur "branch", GitHub publie le README : on remet la page juste après
+    workflows: ["pages build and deployment"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       commande:
