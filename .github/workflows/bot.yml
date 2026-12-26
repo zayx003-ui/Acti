@@ -5,10 +5,6 @@ on:
   push:
     branches: [main]
     paths-ignore: ["android/**", ".github/workflows/apk.yml", "README.md"]
-  workflow_run:  # si Pages est réglé sur "branch", GitHub publie le README : on remet la page juste après
-    workflows: ["pages build and deployment"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       commande:
@@ -21,6 +17,7 @@ on:
         default: passage
         options: [passage, urgence, test]
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
@@ -60,6 +57,16 @@ jobs:
         run: python robot.py travail/acti.enc site
       - name: Enregistrer l'état chiffré
         run: bash pousser_etat.sh travail/acti.enc
+      - name: Laisser GitHub publier son README d'abord
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |  # utile seulement si Pages est réglé sur "branch" ; sinon rien à attendre
+          for i in $(seq 40); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=dynamic" --jq '[.workflow_runs[] | select(.status != "completed")] | length' || echo 0)
+            [ "$n" = 0 ] && break
+            sleep 6
+          done
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
