@@ -1,13 +1,13 @@
 /* Pépite, le compagnon d'ACTI : corps en images découpées (js/pepite), visage dessiné, 17 animations, et le chat qui s'ouvre quand on le touche. */
 (() => {
   const I = (n, c) => `<g class="${c}"><image href="js/pepite/${n}.webp" x="10.6" y="0" width="98.700" height="124.600"/></g>`;
-  /* Un œil : blanc chaud, iris doré, pupille et reflets ; la paupière du haut est un peu baissée, l'air sûr de lui. */
-  const OEIL = x => `<g transform="translate(${x} 52)"><path class="blanc" d="M-8.500-2.500Q-1-7.500 8-4.500Q10 7.500 0 8.500Q-9 7.500-8.500-2.500Z"/><g class="iris"><circle class="i1" cx=".5" cy="1.300" r="5.700"/><circle class="i2" cx=".5" cy="1.300" r="2.900"/><circle class="reflet" cx="2.800" cy="-1.300" r="1.700"/><circle class="reflet" cx="-1.600" cy="3.700" r=".8"/></g><path class="cil" d="M-9-2.300Q-1-8 8.500-4.700"/></g>`;
+  /* Un œil : une pastille de lumière dorée avec son halo, comme affichée sur l'écran. */
+  const OEIL = x => `<g><rect class="halo" x="${x - 6.4}" y="43.600" width="12.800" height="17.800" rx="6.400"/><rect class="led" x="${x - 4.2}" y="45.800" width="8.400" height="13.400" rx="4.200"/></g>`;
   const DESSIN = `<svg viewBox="0 0 120 130" aria-hidden="true"><ellipse class="ombre" cx="60" cy="123" rx="27" ry="3.500"/>
 <g class="tout">${I('piedg', 'pied g')}${I('piedd', 'pied d')}${I('antenne', 'antenne')}${I('corps', 'corps')}
-<g class="visage"><g class="yeux">${OEIL(47)}${OEIL(73)}</g><g class="sourcils"><path d="M38 42.500Q46 37.500 55 41"/><path d="M65 41Q74 37.500 82 42.500"/></g>
-<path class="ravi" d="M39 55q8-11 16 0M65 55q8-11 16 0"/><path class="clos" d="M39 52q8 6 16 0M65 52q8 6 16 0"/>
-<path class="clin" d="M65 53q8 5 16-1"/><path class="b sourire" d="M52 66.500Q61 72.500 69 64.500q1.500-1.500 2.500-1"/><path class="b moue" d="M53 70q7-6 14 0"/><path class="b ouverte" d="M52.500 65.500h15q-.5 8-7.500 8t-7.500-8Z"/></g>
+<g class="ecran"><g class="visage"><g class="yeux">${OEIL(48.5)}${OEIL(71.5)}</g>
+<path class="ravi" d="M43 55q5.500-8 11 0M66 55q5.500-8 11 0"/><path class="clos" d="M43 52.500q5.500 4 11 0M66 52.500q5.500 4 11 0"/><path class="clin" d="M66 53.500q5.500 3 11 0"/>
+<path class="b sourire" d="M53 66q7 5 14 0"/><path class="b moue" d="M54 69q6-5 12 0"/><path class="b ouverte" d="M54 64.500h12q0 6.500-6 6.500t-6-6.500Z"/></g></g>
 <path class="larme" d="M80 58q5 8 0 10q-5-2 0-10"/>${I('brasg', 'bras g')}${I('brasd', 'bras d')}<g class="loupe"><circle cx="104" cy="66" r="10"/><path d="M102 76L99 87"/></g></g>
 <g class="zzz"><path d="M88 26h8l-8 9h8"/><path d="M100 10h10l-10 11h10"/></g><g class="bulles"><circle cx="90" cy="24" r="3.500"/><circle cx="101" cy="16" r="4.500"/><circle cx="111" cy="6" r="5"/></g>
 <g class="etoiles"><path d="M14 30l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M106 24l2.500 6 6 2.500-6 2.500-2.500 6-2.500-6-6-2.500 6-2.500z"/><path d="M24 6l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g><path class="oh" d="M102 10v16M102 35v.5"/></svg>`;
