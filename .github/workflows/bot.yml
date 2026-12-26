@@ -4,7 +4,7 @@ on:
     - cron: "11,41 * * * *"
   push:
     branches: [main]
-    paths-ignore: ["android/**", ".github/workflows/apk.yml", ".github/workflows/ia.yml", ".github/workflows/relais.yml", "ia.py", "essai_ia.py", "README.md"]
+    # Pas de paths-ignore : après chaque publication, le bot doit remettre l'appli en ligne.
   workflow_dispatch:
     inputs:
       commande:
