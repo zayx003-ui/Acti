@@ -129,7 +129,7 @@ function repondre(q, { S, mode }) {
   return null;
 }
 const QS = ['Pourquoi tu n’achètes pas ?', 'Quelle crypto est la mieux placée ?', 'Comment va le Bitcoin ?', 'Où en est mon argent ?', 'Quelle stratégie marche le mieux ?', 'Quelle différence entre simulation et réel ?', 'C’est quoi un stop-loss ?', 'Explique-moi le bot comme si j’avais 10 ans'];
-let fil = [], occupe = false, redessiner = () => {};
+let fil = [], occupe = false, redessiner = () => {}, voirFil = () => {};
 /* Ce que l'IA a le droit de savoir. Aucune clé, aucun mot de passe : la page ne les donne jamais. */
 function faits({ S, mode }) {
   const r = S.reglages, pct = v => v == null ? '?' : (v > 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + ' %', compte = (n, c) => `${n} : départ ${eur(c.somme)}, maintenant ${eur(c.valeur)}, écart ${sEur(c.valeur - c.somme)}. ${c.nb} trades finis, ${c.gagnants} gagnants. Frais payés ${eur(c.frais_tout)}. ${c.position ? `Position : ${sym(c.position.paire)} acheté ${price(c.position.entree_prix)} €, stop ${price(c.position.stop)} €, objectif ${price(c.position.objectif)} €.` : 'Aucune position.'}${c.attente.length ? ` Achats bloqués : ${c.attente.join(', ')}.` : ''}${c.trades.slice(0, 3).map(t => ` Trade récent : ${sym(t.paire)}, ${sEur(t.pnl)}, ${t.motif}.`).join('')}`;
@@ -146,15 +146,15 @@ Où aller : somme et réglages = Réglages ; tout arrêter = Accueil, bouton Arr
 }
 function assistant(el, ctx) {
   const f = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').filter(l => l.trim()).map(l => /^[-*] /.test(l) ? `<li>${l.slice(2)}</li>` : `<p>${l}</p>`).join('').replace(/(<li>.*?<\/li>)+/g, x => `<ul>${x}</ul>`);
-  const maj = () => { if (!el.isConnected) return; $('.msgs', el).innerHTML = fil.map(m => `<div class="msg ${m.moi ? 'me' : ''}"><div class="md">${m.attend ? '<p class="pense"><span class="points"><i></i><i></i><i></i></span>L’IA réfléchit, environ une minute</p>' : f(m.t)}</div></div>`).join('') || `<div class="sugg">${QS.map(q => `<button class="ghost" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`; $('form button', el).disabled = occupe; };
-  redessiner = maj;
-  const voir = () => document.querySelector('.ct .msgs')?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  const maj = () => { if (!el.isConnected || !$('.msgs', el)) return; $('.msgs', el).innerHTML = fil.map(m => `<div class="msg ${m.moi ? 'me' : ''}"><div class="md">${m.attend ? '<p class="pense"><span class="points"><i></i><i></i><i></i></span>Pépite réfléchit, environ une minute</p>' : f(m.t)}</div></div>`).join('') || `<div class="sugg">${QS.map(q => `<button class="ghost" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`; $('form button', el).disabled = occupe; };
+  redessiner = maj; const defile = () => { if (el.isConnected) $('.msgs', el)?.lastElementChild?.scrollIntoView({ block: 'nearest' }); }; voirFil = defile;
+  const voir = () => voirFil();
   const versIA = async (q, regle) => {
     if (!window.IA?.prete()) { fil.push({ t: 'Pour parler à l’IA, relie d’abord la page à GitHub : Réglages, étape 1.' }); maj(); return; }
-    const m = { ia: 1, attend: 1, t: '' }, avant = fil.filter(x => !x.attend && x.t !== q && x.t !== regle).slice(-4).map(x => ({ moi: !!x.moi, t: x.t })); fil.push(m); occupe = true; maj(); voir();
+    const m = { ia: 1, attend: 1, t: '' }, avant = fil.filter(x => !x.attend && x.t !== q && x.t !== regle).slice(-4).map(x => ({ moi: !!x.moi, t: x.t })); fil.push(m); occupe = true; maj(); voir(); dispatchEvent(new CustomEvent('ia-pense', { detail: true }));
     try { m.t = await window.IA.demander({ question: q, regle, faits: faits(ctx()), fil: avant }); } catch (e) { m.t = e.message; }
-    m.attend = 0; occupe = false; fil = fil.slice(-30); redessiner(); voir(); };
-  el.innerHTML = `<section class="card"><p class="small mut">Réponse en une minute environ. L’IA peut se tromper, et elle ne peut ni acheter ni vendre.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input maxlength="400" aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
+    m.attend = 0; occupe = false; fil = fil.slice(-30); redessiner(); voir(); dispatchEvent(new CustomEvent('ia-pense', { detail: false })); };
+  el.innerHTML = `<section class="card"><p class="small mut">Pépite est une IA. Elle répond en une minute environ, peut se tromper, et ne peut ni acheter ni vendre.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input maxlength="400" aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
   const poser = q => { if (!(q = q.trim()) || occupe) return; fil.push({ moi: 1, t: q }); versIA(q, repondre(q, ctx())); };
   $('form', el).onsubmit = e => { e.preventDefault(); if (occupe) return; const i = $('input', el); poser(i.value); i.value = ''; }; el.onclick = e => { const b = e.target.closest('[data-q]'); if (b) poser(b.dataset.q); }; maj(); return {};
 }
