@@ -31,7 +31,7 @@ public class Principale extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#101312"));
+        web.setBackgroundColor(Color.parseColor("#0c0e0f"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

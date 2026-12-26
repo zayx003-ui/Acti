@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fond">#101312</color>
+    <color name="fond">#0c0e0f</color>
     <style name="Sombre" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/fond</item>
         <item name="android:statusBarColor">@color/fond</item>
-        <item name="android:navigationBarColor">#181d1b</item>
+        <item name="android:navigationBarColor">#141718</item>
     </style>
 </resources>

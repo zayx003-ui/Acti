@@ -282,6 +282,10 @@ class Commandes(Base):
             r = aller()
             self.assertEqual(r.probleme, "")
             self.assertEqual(r.e["test"]["etat"], "fini", r.e["test"])
+            h = r.vue()["marche"][0]["h"]
+            self.assertEqual(len(h["c"]), 169)
+            self.assertEqual(h["t"], self.x.now // H * H)
+            self.assertNotIn(None, h["c"])
             brut = e.read_bytes() + (s / "donnees.json").read_bytes() + (s / "notif.json").read_bytes()
             self.assertNotIn(b"BTC", brut)
             coffre = robot.Coffre(MDP)

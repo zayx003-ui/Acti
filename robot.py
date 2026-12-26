@@ -243,7 +243,11 @@ class Robot:
         """Une fois par heure : décisions pour chaque crypto, puis achat éventuel."""
         now = self.now()
         cible = now - now % HEURE - HEURE
+        courbes = self.e.setdefault("courbes", {})
         if self.e["heure_faite"] >= cible:
+            if not courbes:  # premier passage de cette version : juste de quoi dessiner l'écran Marché
+                for p in self.infos:
+                    self._courbe(p, self.client.bougies(p, cible - 170 * HEURE, self.now()))
             return
         absentes = list(self.infos)
         for _ in range(10):
@@ -251,6 +255,7 @@ class Robot:
                 b = self.client.bougies(p, cible - 120 * JOUR, self.now())
                 if b and b[-1][0] == cible:
                     self.series[p] = S.analyser(b)
+                    self._courbe(p, b)
                     absentes.remove(p)
             if not absentes:
                 break
@@ -278,6 +283,16 @@ class Robot:
         for d in sorted(choix, key=lambda d: -d["score"]):
             self._proposer(d)
         self.noter(f"Analyse : {len(self.infos)} cryptos, {len(choix)} signal(s) d'achat")
+
+    def _courbe(self, p, b):
+        """Prix de clôture des 7 derniers jours, heure par heure, sans trou."""
+        if not b:
+            return
+        prix, c, v = {x[0]: x[4] for x in b}, [], None
+        for k in range(168, -1, -1):
+            v = prix.get(b[-1][0] - k * HEURE, v)
+            c.append(v)
+        self.e["courbes"][p] = {"t": b[-1][0] + HEURE, "c": [x and float(f"{x:.6g}") for x in c]}
 
     def _proposer(self, d):
         """Le même signal est proposé aux deux comptes."""
@@ -390,7 +405,8 @@ class Robot:
         return {"now": now, "erreur": self.probleme, "sim": compte(self.sim), "reel": compte(self.reel),
                 "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
                 "profils": PROFILS, "bornes": BORNES, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
-                "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p)} for p in self.infos],
+                "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p),
+                            "h": self.e.get("courbes", {}).get(p)} for p in self.infos],
                 "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"]}
 
@@ -401,6 +417,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     etat, site = Path(etat), Path(site)
     site.mkdir(parents=True, exist_ok=True)
     shutil.copy(Path(__file__).with_name("page.html"), site / "index.html")
+    shutil.copy(Path(__file__).with_name("geist.woff2"), site / "geist.woff2")
     publier = lambda c: (site / "donnees.json").write_text(json.dumps(c), encoding="utf-8")
     mdp = os.environ.get("ACTI_MDP", "") if mdp is None else mdp
     if len(mdp) < MINI:
