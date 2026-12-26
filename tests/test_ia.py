@@ -23,7 +23,7 @@ class IA(unittest.TestCase):
     def test_consignes_et_regle(self):
         m = ia.messages({"faits": "F", "question": "Q", "regle": "R", "fil": [{"moi": True, "t": "a"}] * 9})
         self.assertEqual(len(m), 6)
-        self.assertIn("RÉPONSE DU BOT :\nR", m[0]["content"])
+        self.assertIn("NOTES EXACTES :\nR", m[0]["content"])
 
     def test_aller_retour_chiffre(self):
         i = "0" * 8 + "-0000-4000-8000-" + "0" * 12

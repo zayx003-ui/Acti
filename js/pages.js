@@ -146,7 +146,7 @@ Où aller : somme et réglages = Réglages ; tout arrêter = Accueil, bouton Arr
 }
 function assistant(el, ctx) {
   const f = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').filter(l => l.trim()).map(l => /^[-*] /.test(l) ? `<li>${l.slice(2)}</li>` : `<p>${l}</p>`).join('').replace(/(<li>.*?<\/li>)+/g, x => `<ul>${x}</ul>`);
-  const maj = () => { if (!el.isConnected) return; $('.msgs', el).innerHTML = fil.map((m, i) => `<div class="msg ${m.moi ? 'me' : ''}">${m.moi ? '' : `<small class="qui">${m.ia ? 'IA' : 'Bot'}</small>`}<div class="md">${m.attend ? '<p class="pense">L’IA réfléchit, environ une minute<span></span></p>' : f(m.t)}</div>${m.q && !m.ia && !occupe ? `<button class="ghost" data-ia="${i}">Demander à l’IA</button>` : ''}</div>`).join('') || `<div class="sugg">${QS.map(q => `<button class="ghost" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`; $('form button', el).disabled = occupe; };
+  const maj = () => { if (!el.isConnected) return; $('.msgs', el).innerHTML = fil.map(m => `<div class="msg ${m.moi ? 'me' : ''}"><div class="md">${m.attend ? '<p class="pense">L’IA réfléchit, environ une minute<span></span></p>' : f(m.t)}</div></div>`).join('') || `<div class="sugg">${QS.map(q => `<button class="ghost" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`; $('form button', el).disabled = occupe; };
   redessiner = maj;
   const voir = () => document.querySelector('.ct .msgs')?.lastElementChild?.scrollIntoView({ block: 'nearest' });
   const versIA = async (q, regle) => {
@@ -154,9 +154,9 @@ function assistant(el, ctx) {
     const m = { ia: 1, attend: 1, t: '' }, avant = fil.filter(x => !x.attend && x.t !== q && x.t !== regle).slice(-4).map(x => ({ moi: !!x.moi, t: x.t })); fil.push(m); occupe = true; maj(); voir();
     try { m.t = await window.IA.demander({ question: q, regle, faits: faits(ctx()), fil: avant }); } catch (e) { m.t = e.message; }
     m.attend = 0; occupe = false; fil = fil.slice(-30); redessiner(); voir(); };
-  el.innerHTML = `<section class="card"><p class="small mut">Le bot répond tout de suite. L’IA prend environ une minute et peut se tromper. Elle ne peut ni acheter ni vendre.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input maxlength="400" aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
-  const poser = q => { if (!(q = q.trim()) || occupe) return; fil.push({ moi: 1, t: q }); const r = repondre(q, ctx()); if (r) { fil.push({ t: r, q }); maj(); voir(); } else versIA(q); };
-  $('form', el).onsubmit = e => { e.preventDefault(); if (occupe) return; const i = $('input', el); poser(i.value); i.value = ''; }; el.onclick = e => { const b = e.target.closest('[data-q],[data-ia]'); if (!b) return; if (b.dataset.q) poser(b.dataset.q); else { const m = fil[b.dataset.ia]; b.remove(); versIA(m.q, m.t); m.q = null; } }; maj(); return {};
+  el.innerHTML = `<section class="card"><p class="small mut">Réponse en une minute environ. L’IA peut se tromper, et elle ne peut ni acheter ni vendre.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input maxlength="400" aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
+  const poser = q => { if (!(q = q.trim()) || occupe) return; fil.push({ moi: 1, t: q }); versIA(q, repondre(q, ctx())); };
+  $('form', el).onsubmit = e => { e.preventDefault(); if (occupe) return; const i = $('input', el); poser(i.value); i.value = ''; }; el.onclick = e => { const b = e.target.closest('[data-q]'); if (b) poser(b.dataset.q); }; maj(); return {};
 }
 window.PAGES = { Graphiques: graphiques, Statistiques: statistiques, Risque: risque, Jour: jour, Assistant: assistant, ouvrir(c) { choisi = c; } };
 dispatchEvent(new Event('pages'));

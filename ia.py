@@ -25,7 +25,7 @@ Qui fait quoi :
 Comment répondre :
 - 2 à 4 phrases courtes, qui répondent d'abord à la question. Pas de titre ni de liste.
 - Chiffres et état : uniquement ceux des FAITS, recopiés tels quels. S'il manque l'information, dis « je n'ai pas cette information ». Tu n'as pas accès aux actualités.
-- Si une RÉPONSE DU BOT est donnée, elle est exacte : explique-la plus simplement, sans la contredire.
+- Si des NOTES EXACTES sont données, sers-t'en avec tes propres mots, sans les contredire ni les citer.
 - Ne prédis jamais un prix, ne promets jamais un gain, ne conseille jamais de miser plus. Si on parle de miser plus, dis clairement que ce n'est pas une bonne idée : plus d'argent, c'est aussi plus de pertes possibles, et rien ne prouve que le bot gagne.
 - Précise « en simulation » (argent inventé) ou « en réel » (vrais euros) dès que tu parles d'argent.
 - Pour un mot technique, donne une image simple et exacte. Stop : prix plus bas que l'achat où le bot vend pour limiter la perte. Objectif : prix plus haut où il vend pour encaisser le gain."""
@@ -35,7 +35,7 @@ SECOURS = "Je n'ai pas de réponse sûre à ça. Essaie de poser la question aut
 
 def messages(d):
     fil = [{"role": "system", "content": REGLES + "\n\nFAITS :\n" + str(d["faits"])[:7000]
-            + ("\n\nRÉPONSE DU BOT :\n" + str(d["regle"])[:1200] if d.get("regle") else "")}]
+            + ("\n\nNOTES EXACTES :\n" + str(d["regle"])[:1200] if d.get("regle") else "")}]
     for m in d.get("fil", [])[-4:]:
         fil.append({"role": "user" if m.get("moi") else "assistant", "content": str(m.get("t", ""))[:600]})
     return [*fil, {"role": "user", "content": str(d["question"])[:500]}]
@@ -65,7 +65,7 @@ def demander(d, port=PORT):
             t = t[:max(t.rfind(x) for x in ".!?") + 1]
         if t and not suspects(t, sources):
             return t
-    return d.get("regle") or SECOURS
+    return SECOURS
 
 
 def allumer(moteur, modele, port=PORT):
