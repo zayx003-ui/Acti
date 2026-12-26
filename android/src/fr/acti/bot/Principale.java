@@ -8,10 +8,16 @@ import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.MediaStore;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.JavascriptInterface;
@@ -25,6 +31,14 @@ import android.widget.FrameLayout;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+import org.json.JSONObject;
 
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
@@ -36,7 +50,7 @@ public class Principale extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0c0e0f"));
+        web.setBackgroundColor(Color.parseColor("#0b0c0d"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -98,12 +112,113 @@ public class Principale extends Activity {
         super.onDestroy();
     }
 
+    private void dire(String js) {
+        runOnUiThread(() -> {
+            if (chezNous(Uri.parse(String.valueOf(web.getUrl())))) web.evaluateJavascript(js, null);
+        });
+    }
+
+    private boolean empreintePossible() {
+        return Build.VERSION.SDK_INT >= 30 && getSystemService(BiometricManager.class)
+                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
+    }
+
+    private void oublierEmpreinte() {
+        getSharedPreferences("acti", MODE_PRIVATE).edit().remove("coffre").apply();
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            ks.deleteEntry("empreinte");
+        } catch (Exception e) { /* rien à effacer */ }
+    }
+
+    /** Demande l'empreinte, qui seule débloque la clé du coffre, puis chiffre (mdp fourni) ou déchiffre (mdp nul). */
+    private void empreinte(String mdp) {
+        try {
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            if (mdp != null) {
+                oublierEmpreinte();
+                KeyGenerator g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                g.init(new KeyGenParameterSpec.Builder("empreinte", KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256).setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true).build());
+                c.init(Cipher.ENCRYPT_MODE, g.generateKey());
+            } else {
+                KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+                ks.load(null);
+                byte[] d = Base64.decode(getSharedPreferences("acti", MODE_PRIVATE).getString("coffre", ""), Base64.NO_WRAP);
+                c.init(Cipher.DECRYPT_MODE, (SecretKey) ks.getKey("empreinte", null), new GCMParameterSpec(128, d, 0, 12));
+            }
+            new BiometricPrompt.Builder(this).setTitle(mdp != null ? "Activer l'empreinte" : "Ouvrir ACTI")
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .setNegativeButton(mdp != null ? "Annuler" : "Mot de passe", getMainExecutor(), (x, y) -> { }).build()
+                    .authenticate(new BiometricPrompt.CryptoObject(c), new CancellationSignal(), getMainExecutor(),
+                            new BiometricPrompt.AuthenticationCallback() {
+                                @Override
+                                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                                    fini(mdp, r.getCryptoObject().getCipher());
+                                }
+                            });
+        } catch (Exception e) {  // nouvelle empreinte ajoutée au téléphone : Android détruit la clé, on repasse au mot de passe
+            oublierEmpreinte();
+            if (mdp != null) dire("empreinteFaite(false)");
+        }
+    }
+
+    private void fini(String mdp, Cipher c) {
+        try {
+            if (mdp != null) {
+                byte[] x = c.doFinal(mdp.getBytes(StandardCharsets.UTF_8)), iv = c.getIV(), t = new byte[12 + x.length];
+                System.arraycopy(iv, 0, t, 0, 12);
+                System.arraycopy(x, 0, t, 12, x.length);
+                getSharedPreferences("acti", MODE_PRIVATE).edit().putString("coffre", Base64.encodeToString(t, Base64.NO_WRAP)).apply();
+                dire("empreinteFaite(true)");
+            } else {
+                byte[] d = Base64.decode(getSharedPreferences("acti", MODE_PRIVATE).getString("coffre", ""), Base64.NO_WRAP);
+                dire("empreinteOuverte(" + JSONObject.quote(new String(c.doFinal(d, 12, d.length - 12), StandardCharsets.UTF_8)) + ")");
+            }
+        } catch (Exception e) {
+            oublierEmpreinte();
+        }
+    }
+
     /** Une fois la page ouverte, elle confie à l'appli la clé qui sert UNIQUEMENT à lire les notifications. */
     private class Pont {
         @JavascriptInterface
         public void notif(String cle) {
             if (cle != null && cle.matches("[A-Za-z0-9+/=]{44}"))
                 getSharedPreferences("acti", MODE_PRIVATE).edit().putString("cle", cle).apply();
+        }
+
+        @JavascriptInterface
+        public String empreinteEtat() {
+            return !empreintePossible() ? "absente" : getSharedPreferences("acti", MODE_PRIVATE).contains("coffre") ? "oui" : "non";
+        }
+
+        @JavascriptInterface
+        public void empreinteGarder(String mdp) {
+            if (mdp != null && !mdp.isEmpty() && empreintePossible()) runOnUiThread(() -> empreinte(mdp));
+        }
+
+        @JavascriptInterface
+        public void empreinteOuvrir() {
+            if ("oui".equals(empreinteEtat())) runOnUiThread(() -> empreinte(null));
+        }
+
+        @JavascriptInterface
+        public void empreinteOublier() {
+            oublierEmpreinte();
+        }
+
+        /** Barres du téléphone aux couleurs du thème choisi. */
+        @JavascriptInterface
+        public void theme(boolean clair) {
+            runOnUiThread(() -> {
+                web.setBackgroundColor(Color.parseColor(clair ? "#f3f3f1" : "#0b0c0d"));
+                getWindow().setStatusBarColor(Color.parseColor(clair ? "#f3f3f1" : "#0b0c0d"));
+                getWindow().setNavigationBarColor(Color.parseColor(clair ? "#ffffff" : "#141618"));
+                getWindow().getDecorView().setSystemUiVisibility(clair ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+            });
         }
 
         /** Code GitHub gardé seulement si l'utilisateur active le réveil. Vide = on l'efface. */

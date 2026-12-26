@@ -31,6 +31,7 @@ from revolutx import BASE, ErreurAPI, RevolutX
 HEURE, JOUR = S.HEURE, S.JOUR
 UNIVERS = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LTC", "DOT"]
 TOURS, MINI = 600_000, 14
+FORT = 8  # % en 24 h : au-delà, on prévient
 PROFILS = {  # stop en x ATR, part du capital, perte totale %, trades/jour, score minimal
     "prudent": {"stop_atr": 2.0, "part": 50, "perte_totale": 15, "trades_jour": 1, "score_min": 70},
     "equilibre": {"stop_atr": 2.0, "part": 75, "perte_totale": 25, "trades_jour": 2, "score_min": 60},
@@ -81,7 +82,7 @@ class Robot:
             "test": {"etat": "vide"}, "notif": {"cle": b64(os.urandom(32)), "n": 0, "liste": []}, "semaine": "",
             "sim": {**neuf(DEPART["somme"], now), "actif": True}, "reel": neuf(DEPART["somme"], now),
             "solde": None, "taker": S.DEFAUT["frais"], "erreurs": {}}
-        self.prix, self.infos, self.series, self.probleme = {}, {}, {}, ""
+        self.prix, self.infos, self.series, self.probleme, self.dispo = {}, {}, {}, "", {}
         sauver = lambda: enregistrer(self.e)
         self.prive = prive
         self.courtier_sim = Virtuel(client, self.e["taker"])
@@ -95,10 +96,10 @@ class Robot:
     def noter(self, texte, niveau="info"):
         self.e["journal"] = ([[self.now(), niveau, texte]] + self.e["journal"])[:300]
 
-    def prevenir(self, titre, texte):
+    def prevenir(self, titre, texte, canal="bot"):
         n = self.e["notif"]
         n["n"] += 1
-        n["liste"] = (n["liste"] + [{"n": n["n"], "t": self.now(), "titre": titre, "texte": texte}])[-15:]
+        n["liste"] = (n["liste"] + [{"n": n["n"], "t": self.now(), "titre": titre, "texte": texte, "canal": canal}])[-30:]
 
     def panne(self, ou, err):
         """Note une panne, une seule fois toutes les 6 h pour le même message."""
@@ -220,6 +221,40 @@ class Robot:
         self.sim.arreter("arrêtée par toi")
         return "Simulation arrêtée. Une position ouverte garde son stop."
 
+    def _c_sim_urgence(self, c):
+        self.sim.arreter("arrêt d'urgence")
+        self._marquer(self.e["sim"], "Arrêt d'urgence")
+        return "Simulation vendue et arrêtée"
+
+    def _c_objectif(self, c):
+        x, somme = c["montant"], self.e["reglages"]["somme"]
+        if x is None:
+            self.e["but"] = None
+            return "Objectif retiré"
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not somme < x <= 1000:
+            raise ValueError(f"L'objectif doit être au-dessus de {somme:g} € et sous 1000 €")
+        self.e["but"] = {"montant": round(float(x), 2), "atteint": {}}
+        return "Objectif enregistré"
+
+    def _c_alerte(self, c):
+        x, p, liste = c["prix"], c["paire"], self.e.setdefault("alertes", [])
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 < x < 1e9:
+            raise ValueError("Prix illisible")
+        if p not in [f"{u}-EUR" for u in UNIVERS]:
+            raise ValueError("Crypto inconnue")
+        if len(liste) >= 20:
+            raise ValueError("20 alertes au maximum")
+        # comparé au prix que l'écran montrait, sinon au prix du dernier passage
+        vu = c.get("vu") if isinstance(c.get("vu"), (int, float)) and c.get("vu") else (self.e.get("courbes", {}).get(p) or {"c": [None]})["c"][-1]
+        if not vu:
+            raise ValueError("Prix actuel inconnu, réessaie au prochain passage")
+        liste.append({"id": c["id"], "paire": p, "prix": float(x), "sens": "haut" if x > vu else "bas", "t": self.now()})
+        return "Alerte enregistrée"
+
+    def _c_alerte_off(self, c):
+        self.e["alertes"] = [a for a in self.e.get("alertes", []) if a["id"] != c["alerte"]]
+        return "Alerte retirée"
+
     def _c_passage(self, c):
         return "Vérification faite"
 
@@ -238,12 +273,32 @@ class Robot:
     # ---------------------------------------------------------------- marché
     def lire_solde(self):
         s = self.prive.soldes()
-        self.e["solde"] = {"eur": s.get("EUR", {}).get("libre", 0.0), "t": self.now(),
-                           "autres": sorted(k for k, v in s.items() if k != "EUR" and v["total"] > 0)}
-        return self.e["solde"]["eur"]
+        eur, avoirs = s.get("EUR", {"libre": 0.0, "total": 0.0}), []
+        autres = {k: v["total"] for k, v in s.items() if k != "EUR" and v["total"] > 0}
+        prix, inconnus = dict(self.prix), [f"{k}-EUR" for k in autres if f"{k}-EUR" in self.dispo and f"{k}-EUR" not in self.prix]
+        if inconnus:
+            try:
+                prix.update(self.client.prix(inconnus)[1])
+            except ErreurAPI:
+                pass  # valeur affichée comme inconnue, jamais inventée
+        for k, q in autres.items():
+            bid = prix.get(f"{k}-EUR", {}).get("bid")
+            avoirs.append({"c": k, "q": q, "v": q * bid if bid else None})
+        avoirs.sort(key=lambda a: -(a["v"] or 0))
+        connu = eur["total"] + sum(a["v"] or 0 for a in avoirs)
+        self.e["solde"] = {"eur": eur["libre"], "eur_total": eur["total"], "t": self.now(), "avoirs": avoirs, "total": connu,
+                           "partiel": any(a["v"] is None for a in avoirs)}
+        if not self.e["solde"]["partiel"] and self.prix:  # un total incomplet dessinerait une fausse baisse
+            h = self.e.setdefault("soldes", [])
+            if h and self.now() - h[-1][0] < 20 * 60_000:
+                h.pop()
+            h.append([self.now(), round(connu, 4)])
+            if len(h) > 2000:
+                self.e["soldes"] = h[:1000:2] + h[1000:]
+        return eur["libre"]
 
     def lire_marche(self):
-        dispo = self.client.paires()
+        dispo = self.dispo = self.client.paires()
         self.infos = {f"{c}-EUR": dispo[f"{c}-EUR"] for c in UNIVERS if f"{c}-EUR" in dispo}
         self.lire_prix()
 
@@ -347,6 +402,7 @@ class Robot:
         if self.e["test"]["etat"] in ("vide", "demande"):
             self.tester()
         self.resumer()
+        self.annoncer()
         if self.prive and self.e["reel"]["position"] is None:
             try:
                 self.lire_solde()
@@ -404,6 +460,55 @@ class Robot:
                 sortie[nom], jours[nom] = g, g["j"][-120:]
         return {**sortie, "jour": jours}
 
+    def _var24(self, p):
+        """Variation sur 24 h en %, ou None si une des deux valeurs manque."""
+        c, bid = (self.e.get("courbes", {}).get(p) or {}).get("c") or [], self.prix.get(p, {}).get("bid")
+        return 100 * (bid / c[-25] - 1) if bid and len(c) >= 25 and c[-25] else None
+
+    def annoncer(self):
+        """Repère Bitcoin, alertes de prix, fortes variations, objectif et bilan du soir."""
+        now, e = self.now(), self.e
+        btc, h = self.prix.get("BTC-EUR", {}).get("bid"), e.get("courbes", {}).get("BTC-EUR")
+        for c in (self.sim, self.reel):  # prix du Bitcoin au départ de la partie, pour comparer
+            r = c.e.get("btc0")
+            if btc and (not r or r["partie"] != c.e["partie"]):
+                k = -1 - round((h["t"] - c.e["debut"]) / HEURE) if h and c.e["debut"] < h["t"] else None
+                passe = h["c"][k] if k is not None and -k <= len(h["c"]) else None
+                c.e["btc0"] = {"partie": c.e["partie"], "prix": passe or btc, "t": c.e["debut"] if passe else now}
+        reste = []
+        for a in e.get("alertes", []):
+            bid = self.prix.get(a["paire"], {}).get("bid")
+            if bid and (bid >= a["prix"] if a["sens"] == "haut" else bid <= a["prix"]):
+                self.prevenir(f"{a['paire'].split('-')[0]} : prix atteint", f"{bid:.6g} €, ton alerte était à {a['prix']:.6g} €.", "marche")
+            else:
+                reste.append(a)
+        e["alertes"] = reste
+        vus = e["mouvements"] = {k: t for k, t in e.get("mouvements", {}).items() if now - t < JOUR}
+        for p in self.infos:
+            v = self._var24(p)
+            if v is not None and abs(v) >= FORT and f"{p}{v > 0}" not in vus:
+                vus[f"{p}{v > 0}"] = now
+                self.prevenir(f"{p.split('-')[0]} {'monte' if v > 0 else 'baisse'} fort", f"{v:+.1f} % en 24 heures.", "marche")
+        but = e.get("but")
+        for c in (self.sim, self.reel):
+            if but and not but["atteint"].get(c.nom) and (c.e["actif"] or c.e["position"]) and c.valeur() >= but["montant"]:
+                but["atteint"][c.nom] = now
+                self.prevenir(f"{c.nom} : objectif atteint", f"{c.valeur():.2f} € pour un objectif de {but['montant']:.2f} €.")
+        d = datetime.fromtimestamp(now / 1000, ZoneInfo("Europe/Paris"))
+        jour = d.strftime("%Y-%m-%d")
+        if d.hour >= 20 and e.get("soir") != jour:
+            e["soir"], minuit, m = jour, int(d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000), []
+            for c in (self.sim, self.reel):
+                nb = sum(t["sortie"] >= minuit for t in c.e["trades"])
+                if c is self.reel and not (nb or c.e["actif"] or c.e["position"]):
+                    continue
+                m.append(f"{c.nom} : {c.valeur():.2f} €, {self._du_jour(c, minuit):+.2f} € aujourd'hui, {nb} trade{'s' if nb > 1 else ''} fini{'s' if nb > 1 else ''}.")
+            self.prevenir("Bilan du jour", " ".join(m), "bilan")
+
+    def _du_jour(self, c, minuit):
+        avant = [v for t, v in c.e["courbe"] if t < minuit]
+        return c.valeur() - (avant[-1] if avant else c.e["courbe"][0][1])
+
     def resumer(self):
         d = datetime.fromtimestamp(self.now() / 1000, ZoneInfo("Europe/Paris"))
         semaine = d.strftime("%G-%V")
@@ -419,11 +524,13 @@ class Robot:
             morceaux.append(f"{c.nom} : {len(tr)} trade(s), {g} gagnant(s), {sum(t['pnl'] for t in tr):+.2f} €."
                             if tr else f"{c.nom} : aucun trade, le bot a attendu.")
         self.e["resume"] = {"t": self.now(), "texte": " ".join(morceaux)}
-        self.prevenir("Résumé de la semaine", " ".join(morceaux))
+        self.prevenir("Résumé de la semaine", " ".join(morceaux), "bilan")
 
     # ------------------------------------------------------------------- page
     def vue(self):
         now = self.now()
+        minuit = int(datetime.fromtimestamp(now / 1000, ZoneInfo("Europe/Paris")).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+        sold = self.e.get("soldes", [])
 
         def compte(c):
             e = c.e
@@ -433,8 +540,10 @@ class Robot:
             g = [t["pnl"] for t in tr if t["pnl"] > 0]
             p = [t["pnl"] for t in tr if t["pnl"] <= 0]
             return {**{k: e[k] for k in ("somme", "actif", "raison", "expire", "debut", "position", "partie")},
-                    "valeur": c.valeur(), "courbe": courbe[::pas] + courbe[-1:], "trades": e["trades"][::-1][:150],
+                    "valeur": c.valeur(), "courbe": courbe[::pas] + courbe[-1:], "trades": e["trades"][::-1][:300],
                     "attente": c.interdits(now), "intention": bool(e["intention"]),
+                    "btc0": e.get("btc0") if (e.get("btc0") or {}).get("partie") == e["partie"] else None,
+                    "jour": self._du_jour(c, minuit), "frais_tout": sum(t["frais"] for t in e["trades"]) + (e["position"] or {}).get("frais", 0),
                     "gains": sum(g), "pertes": sum(p), "nb": len(tr), "gagnants": len(g),
                     "frais": sum(t["frais"] for t in tr) + (e["position"] or {}).get("frais", 0)}
         return {"now": now, "erreur": self.probleme, "sim": compte(self.sim), "reel": compte(self.reel),
@@ -443,7 +552,8 @@ class Robot:
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p),
                             "h": self.e.get("courbes", {}).get(p)} for p in self.infos],
                 "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
-                "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"]}
+                "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
+                "but": self.e.get("but"), "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
 
 # ------------------------------------------------------------------ programme

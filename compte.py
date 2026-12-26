@@ -460,7 +460,7 @@ class Compte:
         e, p = self.e, self.e["position"]
         inconnu = v["recu"] is None
         recu = p["quantite"] * p["dernier"] if inconnu else v["recu"]
-        t = {k: p[k] for k in ("id", "paire", "strategie", "score", "entree", "quantite", "paye", "entree_prix", "stop", "objectif")}
+        t = {k: p[k] for k in ("id", "paire", "strategie", "score", "entree", "quantite", "paye", "entree_prix", "stop", "objectif", "pour")}
         t.update(sortie=v["t"], sortie_prix=v["prix"], recu=recu, pnl=recu - p["paye"], frais=p["frais"] + v["frais"],
                  motif=v["motif"], estime=inconnu, partie=e["partie"])
         e["trades"] = (e["trades"] + [t])[-500:]

@@ -329,6 +329,65 @@ class Commandes(Base):
         self.r.resumer()
         self.assertEqual(sum(x["titre"] == "Résumé de la semaine" for x in self.r.e["notif"]["liste"]), 1)
 
+    def test_solde_detaille(self):
+        self.x.soldes["ETH"] = [D("0.01"), D(0)]
+        self.x.soldes["ZZZ"] = [D("5"), D(0)]
+        self.r.lire_solde()
+        s = self.r.e["solde"]
+        self.assertAlmostEqual(s["total"], 2 + .01 * self.r.prix["ETH-EUR"]["bid"], places=6)
+        self.assertTrue(s["partiel"])  # ZZZ n'a pas de prix : jamais inventé
+        self.assertIsNone(next(a for a in s["avoirs"] if a["c"] == "ZZZ")["v"])
+        self.assertEqual(self.r.e.get("soldes", []), [])
+        del self.x.soldes["ZZZ"]
+        self.r.lire_solde()
+        self.assertEqual(len(self.r.e["soldes"]), 1)
+
+    def test_alertes_et_objectif(self):
+        titres = lambda: [x["titre"] for x in self.r.e["notif"]["liste"]]
+        dire = lambda n, t, **k: (self.r.commander({"id": n, "t": self.x.now, "type": t, **k}), self.r.e["commandes"][-1]["ok"])[1]
+        b = self.r.prix["BTC-EUR"]["bid"]
+        self.assertTrue(dire("a", "alerte", paire="BTC-EUR", prix=b * 1.01, vu=b))
+        self.assertTrue(dire("b", "alerte", paire="BTC-EUR", prix=b * .9, vu=b))
+        self.assertFalse(dire("c", "alerte", paire="BTC-EUR", prix="1", vu=b))
+        self.assertFalse(dire("d", "alerte", paire="PEPE-EUR", prix=1, vu=2))
+        self.r.annoncer()
+        self.assertEqual(len(self.r.e["alertes"]), 2)
+        self.x.bouger("BTC-EUR", b * 1.02)
+        self.r.lire_prix()
+        self.r.annoncer()
+        self.r.annoncer()
+        self.assertEqual(titres().count("BTC : prix atteint"), 1)
+        self.assertTrue(dire("e", "alerte_off", alerte="b"))
+        self.assertEqual(self.r.e["alertes"], [])
+        self.assertFalse(dire("f", "objectif", montant=1))
+        self.assertTrue(dire("g", "objectif", montant=3))
+        self.r.sim.e["gagne"] = 1.5
+        self.r.annoncer()
+        self.r.annoncer()
+        self.assertEqual(titres().count("Simulation : objectif atteint"), 1)
+        self.assertEqual(self.r.vue()["sim"]["btc0"]["partie"], 1)
+
+    def test_bilan_du_soir_une_fois(self):
+        self.x.now = self.x.now // S.JOUR * S.JOUR + 20 * H
+        self.r.annoncer()
+        self.r.annoncer()
+        self.assertEqual(sum(x["canal"] == "bilan" for x in self.r.e["notif"]["liste"]), 1)
+
+    def test_urgence_simulation(self):
+        self.signal()
+        self.r.commander({"id": "u", "t": self.x.now, "type": "sim_urgence"})
+        self.tour()
+        self.assertIsNone(self.r.sim.e["position"])
+        self.assertFalse(self.r.sim.e["actif"])
+
+    def test_ancien_etat_accepte(self):
+        for k in ("but", "alertes", "soldes", "mouvements", "soir"):
+            self.r.e.pop(k, None)
+        self.r = self.robot(json.loads(json.dumps(self.r.e)))
+        self.r.passage()
+        self.assertEqual(self.r.probleme, "")
+        self.assertEqual(json.loads(json.dumps(self.r.vue()))["but"], None)
+
     def test_simulation_seule_sans_cle(self):
         self.r = self.robot(prive=False)
         self.r.passage()

@@ -64,6 +64,23 @@ public class Veille extends JobService {
         } catch (Exception e) { /* nouvel essai au prochain contrôle */ }
     }
 
+    private static String canal(String c) {
+        return "marche".equals(c) || "bilan".equals(c) ? c : "bot";
+    }
+
+    /** Prévient une seule fois par panne quand aucun passage n'a eu lieu depuis 90 minutes. */
+    private void endormi(SharedPreferences pref, NotificationManager nm, PendingIntent ouvrir, long dernier) {
+        if (dernier == 0) return;
+        if (System.currentTimeMillis() - dernier < 90 * 60_000L) {
+            nm.cancel("panne", 1);
+        } else if (pref.getLong("panne", 0) != dernier) {
+            pref.edit().putLong("panne", dernier).apply();
+            nm.notify("panne", 1, new Notification.Builder(this, "panne").setSmallIcon(R.drawable.notif)
+                    .setContentTitle("Le bot ne tourne plus").setContentText("Aucun passage depuis plus d'une heure et demie.")
+                    .setContentIntent(ouvrir).setAutoCancel(true).build());
+        }
+    }
+
     private void verifier() throws Exception {
         SharedPreferences pref = getSharedPreferences("acti", MODE_PRIVATE);
         String cle = pref.getString("cle", null);
@@ -81,21 +98,26 @@ public class Veille extends JobService {
             c.disconnect();
         }
         JSONObject page = new JSONObject(new String(brut, "UTF-8"));
-        reveiller(pref, page.optLong("t", 0));
+        long dernier = page.optLong("t", 0);
+        reveiller(pref, dernier);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("bot", "Achats, ventes et arrêts", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("marche", "Prix et fortes variations", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("bilan", "Bilans", NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new NotificationChannel("panne", "Le bot ne tourne plus", NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
+        endormi(pref, nm, ouvrir, dernier);
         byte[] d = Base64.decode(page.getString("d"), Base64.DEFAULT);
         Cipher x = Cipher.getInstance("AES/GCM/NoPadding");
         x.init(Cipher.DECRYPT_MODE, new SecretKeySpec(Base64.decode(cle, Base64.DEFAULT), "AES"), new GCMParameterSpec(128, d, 0, 12));
         JSONArray l = new JSONArray(new String(x.doFinal(d, 12, d.length - 12), "UTF-8"));
         int vu = pref.getInt("vu", -1), max = vu;
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("bot", "Achats, ventes et arrêts", NotificationManager.IMPORTANCE_DEFAULT));
-        PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
         for (int i = 0; i < l.length(); i++) {
             JSONObject m = l.getJSONObject(i);
             int n = m.getInt("n");
             max = Math.max(max, n);
             if (vu < 0 || n <= vu) continue;  // au premier lancement, on ne rejoue pas le passé
-            nm.notify(n, new Notification.Builder(this, "bot").setSmallIcon(R.drawable.notif).setContentTitle(m.getString("titre"))
+            nm.notify(n, new Notification.Builder(this, canal(m.optString("canal"))).setSmallIcon(R.drawable.notif).setContentTitle(m.getString("titre"))
                     .setContentText(m.getString("texte")).setStyle(new Notification.BigTextStyle().bigText(m.getString("texte")))
                     .setWhen(m.getLong("t")).setShowWhen(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setContentIntent(ouvrir).setAutoCancel(true).build());
