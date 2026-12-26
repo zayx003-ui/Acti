@@ -120,8 +120,8 @@ async function lire(){const j=await(await fetch('donnees.json?'+Date.now(),{cach
 /* --- commandes : chiffrées, puis confiées à GitHub --- */
 async function envoyer(type,extra={}){if(!lireJeton()){ecran='Réglages';vue(1);$('jeton-bloc')?.scrollIntoView();avis("Il faut d'abord relier la page à GitHub, une seule fois.");return}
  if(attente){avis('Une action est déjà en cours.');return}
- const c={id:crypto.randomUUID(),t:Date.now(),type,...extra};
- try{const corps=await fermer(cle,sel,JSON.stringify(c),'acti-commande');await poster(corps);attente={id:c.id,corps,t:Date.now(),n:1};avis('Envoyé. Le bot répond en une à trois minutes…',1);vue(1)}catch(e){avis(e.message)}}
+ const c={id:crypto.randomUUID(),t:Date.now(),type,...extra};attente={id:c.id,t:Date.now(),n:3};sous();
+ try{const corps=await fermer(cle,sel,JSON.stringify(c),'acti-commande');await poster(corps);if(attente?.id==c.id)attente={id:c.id,corps,t:Date.now(),n:1};avis('Envoyé. Le bot répond en une à trois minutes…',1);vue(1)}catch(e){attente=null;sous();avis(e.message)}}
 async function poster(corps,quoi='bot',champ='commande'){let r;try{r=await fetch(`https://api.github.com/repos/${DEPOT}/actions/workflows/${quoi}.yml/dispatches`,{method:'POST',headers:{Authorization:'Bearer '+await jeton(),Accept:'application/vnd.github+json'},body:JSON.stringify({ref:'main',inputs:{[champ]:corps}})})}catch{throw Error('GitHub ne répond pas. Vérifie ta connexion.')}
  if(r.status==401)throw Error('Le code GitHub est refusé ou expiré. Refais-en un dans Réglages.');if(r.status==403||r.status==404)throw Error("Le code GitHub n'a pas le bon droit : Actions, lecture et écriture, sur Acti.");if(!r.ok)throw Error('GitHub a répondu '+r.status)}
 /* --- petite IA : la question part chiffrée, la réponse revient chiffrée sur la branche « ia » --- */
