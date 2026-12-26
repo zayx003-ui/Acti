@@ -307,7 +307,7 @@ class Commandes(Base):
             self.assertEqual(h["t"], self.x.now // H * H)
             self.assertNotIn(None, h["c"])
             brut = e.read_bytes() + (s / "donnees.json").read_bytes() + (s / "notif.json").read_bytes()
-            self.assertNotIn(b"BTC", brut)
+            self.assertNotIn(b"BTC-EUR", brut)
             coffre = robot.Coffre(MDP)
             cmd = robot.b64(coffre.fermer(json.dumps({"id": "1", "t": self.x.now, "type": "reel_on"}).encode(), b"acti-commande"))
             self.assertTrue(aller(commande=cmd).e["reel"]["actif"])

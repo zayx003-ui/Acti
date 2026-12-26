@@ -524,6 +524,13 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     else:  # seulement le code d'erreur, jamais le détail : ces journaux sont publics
         code = re.search(r"\((\d{3})\)", solde.get("erreur", ""))
         etat_cle = f"refusée ou sans réponse (code {code[1] if code else 'inconnu'})"
+        m, cle = solde.get("erreur", "").lower(), os.environ.get("REVX_CLE", "").strip()
+        indice = next((t for mot, t in (("whitelist", "adresse IP non autorisée"), (" ip", "adresse IP non autorisée"),
+                                        ("signature", "signature refusée : clés publique et privée différentes"),
+                                        ("timestamp", "heure"), ("expired", "clé expirée"), ("api key", "clé API inconnue ou inactive"),
+                                        ("api-key", "clé API inconnue ou inactive")) if mot in m), "raison non précisée")
+        forme = "64 caractères, normal" if re.fullmatch(r"[A-Za-z0-9]{64}", cle) else f"format inattendu, {len(cle)} caractères au lieu de 64"
+        etat_cle += f", {indice}. Clé API : {forme}"
     print(f"::notice::Clé Revolut X : {etat_cle}")
     enregistrer(r.e)
     if r.infos:
