@@ -78,6 +78,17 @@ def principal(etat, site, action="passage", client=None, mdp=None, attendre=time
     if len(mdp) < MINI:
         publier(site, {"probleme": f"Le mot de passe du bot n'est pas configuré, ou fait moins de {MINI} caractères."})
         print("::warning::Secret ACTI_MDP absent ou trop court : le bot ne démarre pas")
+        try:  # données publiques seulement : dit si Revolut X accepte ce serveur
+            c = client or RevolutX(os.environ.get("ACTI_API", BASE))
+            p = c.paires()
+            t, prix = c.prix(["BTC-EUR"])
+            f = int(t or time.time() * 1000) // HEURE * HEURE
+            n, v = len(c.bougies("BTC-EUR", f - 5 * HEURE, f)), c.carnet("BTC-EUR")
+            absentes = [x for x in UNIVERS if f"{x}-EUR" not in p]
+            print(f"::notice::Revolut X répond : {len(p)} paires, heure {t}, prix {prix}, {n}/5 bougies, "
+                  f"carnet {len(v[0])}/{len(v[1])}, absentes en EUR : {absentes}")
+        except Exception as e:
+            print("::warning::Test Revolut X échoué :", str(e).replace("\n", " ")[:300])
         return False
     with tempfile.TemporaryDirectory() as d:
         base = Path(d) / "acti.db"
