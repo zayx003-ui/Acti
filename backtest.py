@@ -91,6 +91,41 @@ def simuler(donnees, cfg, capital=1000.0, debut=None, fin=None, arret_drawdown=T
     return {"trades": trades, "courbe": courbe, "arret": arret, **bilan(trades, courbe, capital)}
 
 
+def signaux(f, btc, cfg, heures=600):
+    """Où les règles auraient acheté et vendu cette crypto, seule, sur les dernières heures. Mêmes hypothèses que `simuler`."""
+    glisse, frais = (SPREAD / 2 + cfg["slippage"]) / 100, cfg["frais"] / 100
+    tb = dict(zip(btc["t"], btc["t1j"])) if btc else {}
+    sortie, pos, ordre = [], None, None
+    for i in range(max(1, len(f["t"]) - heures), len(f["t"])):
+        t, motif, prix = f["t"][i], None, None
+        if ordre:
+            px = f["o"][i] * (1 + glisse)
+            stop = px * (1 - ordre["stop_rel"])
+            pos, ordre = {"strategie": ordre["strategie"], "entree": t, "entree_prix": px, "stop": stop, "stop_initial": stop,
+                          "objectif": px * (1 + ordre["objectif_rel"]), "cout_rel": ordre["cout_rel"], "plus_haut": px}, None
+        if pos:
+            if f["l"][i] <= pos["stop"]:
+                motif, prix = "Stop-loss", min(f["o"][i], pos["stop"])
+            elif f["h"][i] >= pos["objectif"]:
+                motif, prix = "Objectif atteint", max(f["o"][i], pos["objectif"])
+            else:
+                motif, prix = S.sortie_signal(f, i, pos, t + S.HEURE, cfg), f["c"][i]
+                if not motif:
+                    S.suivre(pos, f["h"][i], f["atr"][i], cfg)
+            if motif:
+                px = prix * (1 - glisse)
+                sortie.append({"strategie": pos["strategie"], "entree": pos["entree"], "entree_prix": pos["entree_prix"], "sortie": t,
+                               "sortie_prix": px, "motif": motif, "pct": 100 * (px * (1 - frais) / (pos["entree_prix"] * (1 + frais)) - 1)})
+                pos = None
+            continue
+        d = S.decider(f, i, cfg, SPREAD, tb.get(t))
+        if d["decision"] == "BUY":
+            ordre = d
+    if pos:
+        sortie.append({**{k: pos[k] for k in ("strategie", "entree", "entree_prix")}, "sortie": None, "sortie_prix": None, "motif": None, "pct": None})
+    return sortie
+
+
 def bilan(trades, courbe, capital):
     g = [t["pnl"] for t in trades if t["pnl"] > 0]
     p = [-t["pnl"] for t in trades if t["pnl"] <= 0]

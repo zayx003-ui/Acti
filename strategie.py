@@ -148,6 +148,23 @@ def cout_aller_retour(cfg, spread):
     return (2 * cfg["frais"] + spread + 2 * cfg["slippage"]) / 100
 
 
+def attentes(f, i):
+    """Les trois façons d'acheter, avec ce qui est déjà rempli à la bougie i. Texte pour l'écran Graphiques."""
+    if i < 201 or any(f[k][i] is None or f[k][i - 1] is None for k in ("haut48", "ema20", "t4h", "t1j", "rsi", "macd")):
+        return []
+    c, avant, rv = f["c"][i], f["c"][i - 1], f["rvol"][i] or 0
+    return [
+        ["cassure", [["Prix au-dessus de {} (plus haut des 48 h)", f["haut48"][i], c > f["haut48"][i]],
+                     ["Il vient juste de passer au-dessus", None, c > f["haut48"][i] and avant <= f["haut48"][i - 1]],
+                     [f"Volume au moins 1,5 fois la normale (ici {rv:.1f})".replace(".", ","), None, rv >= 1.5]]],
+        ["tendance", [["Tendance 4 h à la hausse", None, f["t4h"][i] == 1],
+                      ["Prix qui repasse au-dessus de {} (EMA 20)", f["ema20"][i], c > f["ema20"][i] and avant <= f["ema20"][i - 1]
+                       and min(f["l"][i - 2:i + 1]) <= f["ema20"][i]],
+                      ["Élan qui accélère (MACD)", None, f["macd"][i] > f["macd"][i - 1]]]],
+        ["rebond", [["Tendance du jour à la hausse", None, f["t1j"][i] == 1],
+                    [f"RSI qui remonte au-dessus de 30 (ici {f['rsi'][i]:.0f})", None, f["rsi"][i - 1] < 30 <= f["rsi"][i]]]]]
+
+
 def decider(f, i, cfg, spread=0.05, btc=None):
     """Décision d'entrée sur la bougie i. `spread` en %. `btc` = tendance 1 j de BTC."""
     besoin = ("ema200", "rsi", "atr_median", "adx", "macd", "haut48", "t4h", "t1j")

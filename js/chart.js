@@ -17,7 +17,7 @@ export function createChart(el, { onPick }) {
   let dn0 = null; el.addEventListener('pointerdown', e => { dn0 = [e.clientX, e.clientY]; });
   el.addEventListener('click', e => { if (!main || !dn0 || Math.hypot(e.clientX - dn0[0], e.clientY - dn0[1]) > 8) return; const y = e.clientY - el.getBoundingClientRect().top; if (y < ch.panes()[0].getHeight()) { const v = main.coordinateToPrice(y); if (v > 0) onPick?.(v); } });
   return {
-    draw({ candles: c, intraday, on, drawings, trades, key }) {
+    draw({ candles: c, intraday, on, drawings, trades, marks = [], key }) {
       theme(); extra.forEach(s => ch.removeSeries(s)); extra = []; if (main) ch.removeSeries(main); while (ch.panes().length > 1) ch.removePane(ch.panes().length - 1); lines = []; prims = [];
       const up = css('--up'), dn = css('--down'), A = (cur = computeAll(c, intraday)), last = c.at(-1).c, prec = last >= 1000 ? 2 : last >= 10 ? 2 : last >= 1 ? 4 : last >= .01 ? 5 : 8, fmt = { type: 'price', precision: prec, minMove: 10 ** -prec };
       main = ch.addSeries(LW.CandlestickSeries, { upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceFormat: fmt });
@@ -32,7 +32,10 @@ export function createChart(el, { onPick }) {
       const line = (p, color, title, style = 2) => lines.push(main.createPriceLine({ price: p, color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true }));
       if (on.sr) { A.levels.supports.slice(0, 2).forEach((x, i) => line(x.price, up, 'S' + (i + 1), 1)); A.levels.resistances.slice(0, 2).forEach((x, i) => line(x.price, dn, 'R' + (i + 1), 1)); }
       for (const d of drawings) { const col = css('--accent'); if (d.kind === 'zone') { const z = new ZonePrim(d.a, d.b, col + '2e'); main.attachPrimitive(z); prims.push(z); line((d.a + d.b) / 2, col + '88', d.label || 'Zone', 4); } else line(d.a, col, d.label || 'Niveau', 0); }
-      for (const t of trades) { line(t.entry, ink, t.side === 'short' ? 'Short' : 'Long', 0); if (t.sl) line(t.sl, dn, 'SL'); if (t.tp) line(t.tp, up, 'TP'); }
+      for (const t of trades) { line(t.entry, ink, 'Achat', 0); if (t.sl) line(t.sl, dn, 'Stop'); if (t.tp) line(t.tp, up, 'Objectif'); }
+      // Achats et ventes : chaque flèche est posée sur la bougie qui contient l'instant.
+      const pas = c.length > 1 ? c.at(-1).t - c.at(-2).t : 36e5, posees = marks.map(m => { let i = c.length - 1; while (i >= 0 && c[i].t > m.t) i--; return i < 0 || m.t > c.at(-1).t + 2 * pas ? null : { time: T(c[i].t, intraday), position: m.achat ? 'belowBar' : 'aboveBar', shape: m.achat ? 'arrowUp' : 'arrowDown', color: css(m.bot ? '--accent' : m.achat ? '--up' : '--down'), text: m.txt, size: m.bot ? 2 : 1.2 }; }).filter(Boolean).sort((a, b) => a.time - b.time);
+      if (posees.length) LW.createSeriesMarkers(main, posees);
       if (shown !== key) { shown = key; ch.timeScale().setVisibleLogicalRange({ from: Math.max(-1, c.length - (el.clientWidth < 600 ? 55 : 120)), to: c.length + 3 }); }
       return A;
     },

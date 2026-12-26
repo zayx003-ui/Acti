@@ -373,6 +373,13 @@ class Robot:
             self.e["decisions"][p] = d
             if d["decision"] == "BUY":
                 choix.append(d)
+            if p in self.series and self.series[p]["t"][-1] == cible:
+                try:  # dessin seulement : ne doit jamais gêner une décision
+                    f = self.series[p]
+                    self.e.setdefault("signaux", {})[p] = B.signaux(f, btc, cfg)
+                    self.e.setdefault("attentes", {})[p] = S.attentes(f, len(f["t"]) - 1)
+                except Exception as err:
+                    self.panne("Signaux passés", err)
         self.e["heure_faite"] = cible
         for d in sorted(choix, key=lambda d: -d["score"]):
             self._proposer(d)
@@ -573,7 +580,8 @@ class Robot:
                 "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
                 "profils": PROFILS, "bornes": BORNES, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p),
-                            "h": self.e.get("courbes", {}).get(p)} for p in self.infos],
+                            "h": self.e.get("courbes", {}).get(p), "sig": self.e.get("signaux", {}).get(p),
+                            "att": self.e.get("attentes", {}).get(p)} for p in self.infos],
                 "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
                 "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}

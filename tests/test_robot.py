@@ -395,6 +395,22 @@ class Commandes(Base):
         self.assertTrue(dire("d", "sim_somme", montant=None))
         self.assertEqual(self.r.sim.valeur(), 2)
 
+    def test_signaux_et_attentes(self):
+        self.r.analyser()
+        x = self.r.vue()["marche"][0]
+        self.assertEqual([a[0] for a in x["att"]], ["cassure", "tendance", "rebond"])
+        n = 0
+        for m in self.r.vue()["marche"]:
+            for s in m["sig"]:
+                n += 1
+                if s["sortie"]:
+                    self.assertGreaterEqual(s["sortie"], s["entree"])
+                    self.assertLess(s["pct"], 100 * (s["sortie_prix"] / s["entree_prix"] - 1))  # frais comptés
+        f = self.r.series["BTC-EUR"]
+        for i in range(400, 2800):  # l'écran et la décision ne doivent jamais se contredire
+            rempli = next((k for k, c in S.attentes(f, i) if all(z[2] for z in c)), None)
+            self.assertEqual(S.decider(f, i, self.r.cfg())["strategie"], rempli)
+
     def test_ancien_etat_accepte(self):
         self.r.e["but"] = {"montant": 3, "atteint": {"Simulation": 5}}
         for k in ("buts", "alertes", "soldes", "mouvements", "soir"):
