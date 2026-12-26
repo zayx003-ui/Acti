@@ -4,7 +4,7 @@ on:
     - cron: "11,41 * * * *"
   push:
     branches: [main]
-    paths-ignore: ["android/**", ".github/workflows/apk.yml", ".github/workflows/ia.yml", "ia.py", "essai_ia.py", "README.md"]
+    paths-ignore: ["android/**", ".github/workflows/apk.yml", ".github/workflows/ia.yml", ".github/workflows/relais.yml", "ia.py", "essai_ia.py", "README.md"]
   workflow_dispatch:
     inputs:
       commande:
@@ -17,7 +17,7 @@ on:
         default: passage
         options: [passage, urgence, test]
 permissions:
-  actions: read
+  actions: write
   contents: write
   pages: write
   id-token: write
@@ -74,3 +74,8 @@ jobs:
           path: site
       - id: pages
         uses: actions/deploy-pages@v5
+      - name: Préparer le passage suivant
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run relais.yml -R "$GITHUB_REPOSITORY" --ref main || echo "::warning::Relais non lancé"
