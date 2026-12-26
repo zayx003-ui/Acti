@@ -1,0 +1,60 @@
+name: Bot ACTI (simulation)
+on:
+  schedule:
+    - cron: "3,18,33,48 * * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Que doit faire le bot ?
+        type: choice
+        default: passage
+        options: [passage, pause, reprendre, urgence, vendre, test]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: acti
+  cancel-in-progress: false
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet cryptography==50.0.1
+      - name: Lire l'état chiffré
+        run: |
+          code=0
+          git ls-remote --exit-code origin refs/heads/etat > /dev/null || code=$?
+          if [ "$code" = 0 ]; then
+            git fetch --quiet --depth 1 origin etat
+            mkdir -p travail && git show FETCH_HEAD:acti.enc > travail/acti.enc
+          elif [ "$code" != 2 ]; then
+            exit 1  # GitHub injoignable : ne jamais repartir de zéro par erreur
+          fi
+      - name: Passage du bot
+        env:
+          ACTI_MDP: ${{ secrets.ACTI_MDP }}
+          ACTION: ${{ inputs.action || 'passage' }}
+        run: python nuage.py travail/acti.enc site "$ACTION"
+      - name: Enregistrer l'état chiffré
+        run: |
+          [ -f travail/acti.enc ] || exit 0
+          rm -rf /tmp/etat && mkdir /tmp/etat && cp travail/acti.enc /tmp/etat/
+          blob=$(git hash-object -w /tmp/etat/acti.enc)
+          arbre=$(printf '100644 blob %s\tacti.enc\n' "$blob" | git mktree)
+          commit=$(git -c user.name=acti -c user.email=acti@users.noreply.github.com commit-tree "$arbre" -m "État chiffré")
+          git push --quiet --force origin "$commit:refs/heads/etat"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v5

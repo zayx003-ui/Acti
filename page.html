@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src 'self';base-uri 'none';form-action 'none'"><title>ACTI · simulation</title>
+<style>
+:root{--fond:#0f1417;--carte:#171e22;--trait:#29343a;--texte:#e8edee;--doux:#9aa9af;--plus:#4cc38a;--moins:#f07b6b;--attention:#e9b44c;--clef:#7cc4d8;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--fond);color:var(--texte);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main,header{max-width:1120px;margin:auto;padding:0 20px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding-top:18px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:0 0 6px}
+.simu{border:1px solid var(--attention);color:var(--attention);border-radius:6px;padding:3px 10px;font-weight:600;font-size:13px}
+.lien{color:var(--doux);font-size:13px;margin-right:auto}.lien::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:var(--moins)}.lien.ok::before{background:var(--plus)}
+button{font:inherit;color:var(--texte);background:var(--carte);border:1px solid var(--trait);border-radius:7px;padding:8px 14px;cursor:pointer;min-height:40px}
+button:hover{border-color:var(--doux)}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--clef);outline-offset:2px}
+button.danger{border-color:var(--moins);color:var(--moins)}button.fort{background:var(--clef);border-color:var(--clef);color:#0b1a1f;font-weight:600}
+.statut{margin:26px 0 22px}.statut p{margin:0}.statut .gros{font-size:clamp(22px,3.4vw,32px);line-height:1.25;font-weight:600;max-width:26em}.statut .suite{color:var(--doux);margin-top:6px}
+.chiffres{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;border-block:1px solid var(--trait);padding:16px 0;margin-bottom:20px}
+.chiffres div>span{display:block;color:var(--doux);font-size:13px}.chiffres b{font-size:21px;font-variant-numeric:tabular-nums;font-weight:600}
+.carte{background:var(--carte);border:1px solid var(--trait);border-radius:10px;padding:18px;margin-bottom:20px}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--trait);margin-bottom:18px}
+nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--doux);white-space:nowrap}nav button[aria-selected=true]{color:var(--texte);border-color:var(--clef)}
+.defile{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{color:var(--doux);font-weight:500;font-size:13px;text-align:left}th,td{padding:9px 10px;border-bottom:1px solid var(--trait);white-space:nowrap}td.long{white-space:normal;min-width:220px}.n{text-align:right}
+tr.clic{cursor:pointer}tr.clic:hover{background:#1c2529}
+.plus{color:var(--plus)}.moins{color:var(--moins)}.att{color:var(--attention)}.doux{color:var(--doux)}
+.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px}ul{margin:0;padding-left:18px}
+.detail td{background:#131a1d;white-space:normal}
+.barre{position:relative;height:34px;margin:22px 0 8px}.barre i{position:absolute;top:12px;height:8px;border-radius:4px}.barre em{position:absolute;top:4px;width:3px;height:24px;background:var(--texte);border-radius:2px}
+.bornes{display:flex;justify-content:space-between;font-size:13px;color:var(--doux);gap:10px;flex-wrap:wrap}
+label{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:7px 0;border-bottom:1px solid var(--trait)}label small{display:block;color:var(--doux)}
+input{font:inherit;color:var(--texte);background:var(--fond);border:1px solid var(--trait);border-radius:6px;padding:7px 9px;width:96px;text-align:right}
+svg text{fill:var(--doux);font-size:12px}.vide{color:var(--doux);padding:10px 0}#avis{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--texte);color:var(--fond);padding:10px 18px;border-radius:8px;max-width:90vw}#avis:empty{display:none}
+dialog{background:var(--carte);color:var(--texte);border:1px solid var(--trait);border-radius:10px;max-width:440px}dialog::backdrop{background:#0009}dialog div{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+#porte{max-width:380px;margin:12vh auto;padding:0 20px}#porte input:not([hidden]){width:100%;text-align:left;margin:8px 0 14px;font-size:16px}#porte label{display:block;border:0;padding:0}a.bouton{color:var(--texte);text-decoration:none;border:1px solid var(--trait);background:var(--carte);border-radius:7px;padding:8px 14px}[hidden]{display:none!important}
+</style></head><body>
+<form id="porte"><h1>ACTI</h1><p class="doux">Bot crypto en simulation. Entre ton mot de passe pour voir le tableau de bord.</p><input hidden autocomplete="username" name="u" value="acti"><label>Mot de passe<input id="mdp" type="password" autocomplete="current-password" required></label><button class="fort" id="bent">Ouvrir</button><p class="moins" id="perr" role="alert"></p></form>
+<header hidden><h1>ACTI</h1><span class="simu">SIMULATION · argent virtuel</span><span class="lien" id="lien">Connexion…</span>
+<a class="bouton" href="https://github.com/zayx003-ui/acti/actions/workflows/bot.yml" target="_blank" rel="noopener">Commander le bot</a><button id="bfer">Verrouiller</button></header>
+<main hidden><section class="statut" aria-live="polite"><p class="gros" id="titre">Démarrage…</p><p class="suite" id="suite"></p></section>
+<section class="chiffres" id="chiffres"></section><section id="position"></section>
+<nav role="tablist" id="onglets"></nav><section id="vue"></section></main>
+<div id="avis" role="status"></div>
+<script>
+const $=i=>document.getElementById(i),E=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const N=(x,d=2)=>x==null?'—':x.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const P=x=>x==null?'—':x.toLocaleString('fr-FR',{maximumSignificantDigits:6});
+const sg=(x,u='',d=2)=>x==null?'—':`<span class="${x>0.004?'plus':x<-0.004?'moins':''}">${x>0.004?'+':''}${N(x,d)}${u}</span>`;
+const D=t=>new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),J=t=>new Date(t).toLocaleDateString('fr-FR'),H=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+const MOTS={BUY:['Achat','plus'],WAIT:['Attendre','doux'],BLOCKED:['Bloqué','att'],HOLD:['En position','plus']};
+let S=null,onglet='Marché',ouvert=null,saisie=false;
+const ONG=['Marché','Capital','Trades','Journal','Test sur le passé','Réglages'];
+$('onglets').innerHTML=ONG.map(o=>`<button role="tab" data-o="${o}">${o}</button>`).join('');
+$('onglets').onclick=e=>{if(e.target.dataset.o){onglet=e.target.dataset.o;saisie=false;vue()}};
+let ta;function avis(t){$('avis').textContent=t;clearTimeout(ta);ta=setTimeout(()=>$('avis').textContent='',5000)}
+function courbe(pts,ref){if(pts.length<2)return'<p class="vide">La courbe apparaît après quelques minutes de fonctionnement.</p>';
+ const L=1040,A=240,g=64,x0=pts[0][0],x1=pts.at(-1)[0],v=pts.map(p=>p[1]).concat(ref);let a=Math.min(...v),b=Math.max(...v);const m=Math.max((b-a)*.1,ref*.002);a-=m;b+=m;
+ const X=t=>g+(t-x0)/(x1-x0||1)*(L-g-10),Y=y=>12+(b-y)/(b-a)*(A-42);
+ return`<svg viewBox="0 0 ${L} ${A}" width="100%" role="img" aria-label="Évolution du capital"><line x1="${g}" x2="${L-10}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="var(--doux)" stroke-dasharray="4 5" opacity=".6"/>`+[a+m,b-m].filter(y=>Math.abs(Y(y)-Y(ref))>16).concat(ref).map(y=>`<text x="${g-8}" y="${Y(y)+4}" text-anchor="end">${N(y,0)}</text>`).join('')+`<polyline fill="none" stroke="var(--clef)" stroke-width="2" stroke-linejoin="round" points="${pts.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/><text x="${g}" y="${A-6}">${x1-x0>864e5*3?J(x0):D(x0)}</text><text x="${L-10}" y="${A-6}" text-anchor="end">${x1-x0>864e5*3?J(x1):D(x1)}</text></svg>`}
+function haut(){const s=S,u=' '+(s.devise=='EUR'?'€':'$'),p=s.position;
+ const ok=Date.now()-s.now<90*6e4&&!s.erreur;$('lien').className='lien'+(ok?' ok':'');$('lien').textContent='Dernier passage : '+D(s.now);
+ let t,q;const n=s.marche.filter(m=>m.d?.decision=='BLOCKED').length;
+ if(s.erreur){t="Revolut X n'a pas répondu au dernier passage.";q=s.erreur+' Je réessaie au prochain passage.'}
+ else if(s.etape){t='Je me prépare.';q=s.etape+'. Le premier démarrage prend environ une minute.'}
+ else if(s.mode=='urgence'){t=p?"Arrêt d'urgence : vente en cours.":"Arrêt d'urgence : tout est vendu, le bot ne fait plus rien.";q='Pour le relancer : Commander le bot, puis reprendre.'}
+ else if(p){t=`J'ai acheté ${p.paire.split('-')[0]}. Je surveille le stop et l'objectif.`;q=(s.mode=='pause'?'Bot en pause : pas de nouvel achat. ':'')+`Raison : ${s.noms[p.strategie]}, score ${p.score} sur 100.`}
+ else if(s.mode=='pause'){t='Bot en pause.';q=(s.raison?s.raison[0].toUpperCase()+s.raison.slice(1)+'. ':'')+'Aucun achat jusqu\'à la reprise.'}
+ else if(s.limites.length){t="Je n'achète plus pour l'instant.";q='Protection active : '+s.limites.join(', ')+'.'}
+ else{t="J'attends une bonne occasion.";q=(n?n+' signal(s) refusé(s) par les règles de sécurité. ':'')+'Je repasse environ toutes les 15 minutes.'}
+ $('titre').textContent=t;$('suite').textContent=q;
+ $('chiffres').innerHTML=[['Capital virtuel',N(s.capital)+u],['Résultat total',sg(s.capital-s.depart,u)],["Aujourd'hui",sg(s.jour,u)],['7 derniers jours',sg(s.semaine,u)],['Baisse depuis le plus haut',N(s.baisse)+' %'],['Trades terminés',s.bilan.nb]].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('');
+ if(!p){$('position').innerHTML='';return}
+ const a=Math.min(p.stop,p.prix,p.stop_initial),b=Math.max(p.objectif,p.prix),X=v=>100*(v-a)/(b-a);
+ $('position').innerHTML=`<div class="carte"><h2>Position ouverte : ${E(p.paire)} &nbsp; ${sg(p.pnl,u)}</h2><div class="barre"><i style="left:0;width:100%;background:var(--trait)"></i><i style="left:${X(Math.min(p.entree_prix,p.prix))}%;width:${Math.abs(X(p.prix)-X(p.entree_prix))}%;background:var(--${p.prix>=p.entree_prix?'plus':'moins'})"></i><em style="left:calc(${X(p.prix)}% - 1px)"></em></div>
+ <div class="bornes"><span class="moins">Stop ${P(p.stop)}</span><span>Achat ${P(p.entree_prix)}</span><span>Prix ${P(p.prix)}</span><span class="plus">Objectif ${P(p.objectif)}</span></div>
+ <p class="doux">${N(p.quantite*p.entree_prix)}${u} investis depuis le ${D(p.entree)}. Stop et objectif sont vérifiés à chaque passage, à partir des bougies d'une minute.</p></div>`}
+const tend=x=>x==1?'<span class="plus">Hausse</span>':x==-1?'<span class="moins">Baisse</span>':x==0?'Neutre':'—';
+const V={
+'Marché'(){const m=[...S.marche].sort((a,b)=>(b.d?.score??-1)-(a.d?.score??-1));if(!m.length)return'<p class="vide">Le marché s\'affiche dès que Revolut X répond.</p>';
+ return`<p class="doux">Touche une ligne pour voir pourquoi. Le score n'est pas une probabilité de gain.</p><div class="defile"><table><tr><th>Crypto<th class="n">Prix<th class="n">Spread<th>Tendance 4 h<th>Tendance 1 j<th class="n">RSI<th class="n">Score<th>Décision</tr>`+m.map(x=>{const d=x.d,i=d?.indicateurs||{},k=MOTS[d?.decision]||['En attente','doux'];
+ return`<tr class="clic" data-p="${E(x.paire)}" tabindex="0"><td><b>${E(x.paire.split('-')[0])}</b><td class="n">${P(x.bid)}<td class="n">${x.ask?N(200*(x.ask-x.bid)/(x.ask+x.bid),3)+' %':'—'}<td>${tend(i.t4h)}<td>${tend(i.t1j)}<td class="n">${i.rsi==null?'—':N(i.rsi,0)}<td class="n">${d?d.score:'—'}<td class="${k[1]}">${k[0]}</tr>`+(ouvert==x.paire&&d?`<tr class="detail"><td colspan="8"><div class="deux"><div><h3>Pour</h3><ul>${d.pour.map(z=>`<li>${E(z)}`).join('')||'<li>Rien'}</ul></div><div><h3>Contre</h3><ul>${d.contre.map(z=>`<li>${E(z)}`).join('')||'<li>Rien'}</ul></div><div><h3>Conclusion</h3>${d.blocages.length?`<ul>${d.blocages.map(z=>`<li class="att">${E(z)}`).join('')}</ul>`:d.strategie?E(S.noms[d.strategie]):'Aucun déclencheur : ni cassure, ni reprise de tendance, ni rebond.'}<p class="doux">Bougie de ${H(d.bougie)} à ${H(d.bougie+36e5)}</p></div></div></tr>`:'')}).join('')+`</table></div>`+(S.absentes.length?`<p class="doux">NON DISPONIBLE sur Revolut X en ${S.devise} : ${S.absentes.map(E).join(', ')}</p>`:'')},
+'Capital'(){const b=S.bilan;return`<div class="carte"><h2>Évolution du capital virtuel</h2>${courbe(S.courbe,S.depart)}</div><section class="chiffres">`+[['Trades gagnants',b.reussite==null?'—':N(b.reussite,0)+' %'],['Profit factor',N(b.profit_factor)],['Gain moyen',N(b.gain_moyen)],['Perte moyenne',N(b.perte_moyenne)],['Baisse maximale',N(b.drawdown)+' %'],['Frais payés',N(S.frais_total)]].map(([a,c])=>`<div><span>${a}</span><b>${c}</b></div>`).join('')+'</section>'+(b.nb<30?'<p class="doux">Moins de 30 trades : ces chiffres ne veulent encore presque rien dire.</p>':'')},
+'Trades'(){return S.trades.length?`<div class="defile"><table><tr><th>Achat<th>Vente<th>Crypto<th>Stratégie<th class="n">Prix achat<th class="n">Prix vente<th class="n">Frais<th class="n">Net<th>Raison de la vente</tr>${S.trades.map(t=>`<tr><td>${D(t.entree)}<td>${D(t.sortie)}<td>${E(t.paire)}<td>${E(S.noms[t.strategie])}<td class="n">${P(t.entree_prix)}<td class="n">${P(t.sortie_prix)}<td class="n">${N(t.frais)}<td class="n">${sg(t.pnl)}<td class="long">${E(t.motif)}</tr>`).join('')}</table></div>`:'<p class="vide">Aucun trade terminé. Le bot peut rester plusieurs jours sans acheter : c\'est normal.</p>'},
+'Journal'(){return`<div class="defile"><table>${S.journal.map(([t,n,x])=>`<tr><td class="doux">${D(t)}<td class="long ${n=='alerte'?'att':n=='trade'?'plus':''}">${E(x)}</tr>`).join('')}</table></div>`},
+'Test sur le passé'(){const t=S.test,r=t.resultat;let h=`<div class="carte"><h2>Que auraient donné ces règles sur les vrais prix passés ?</h2><p class="doux">Règles rejouées sur l'historique Revolut X, frais compris. Pour le refaire : Commander le bot, puis test.</p>${t.etat=='erreur'?`<p class="moins">${E(t.texte)}</p>`:t.etat=='vide'?'<p>Pas encore fait.</p>':''}</div>`;
+ if(!r)return h;const c=r.lignes[0];
+ h+=`<div class="carte"><h2>${c.rendement>0&&r.lignes[2].rendement>0&&c.rendement>c.garder?'Résultat positif, à confirmer en simulation.':c.rendement<=0?'Ces règles auraient perdu de l\'argent.':'Résultat peu convaincant.'}</h2><div class="defile"><table><tr><th>Période<th class="n">Bot<th class="n">Acheter et garder<th class="n">Trades<th class="n">Gagnants<th class="n">Profit factor<th class="n">Baisse max<th class="n">Sharpe</tr>${r.lignes.map(l=>`<tr><td>${l.nom}<br><span class="doux">${J(l.debut)} au ${J(l.fin)}</span><td class="n">${sg(l.rendement,' %')}<td class="n">${sg(l.garder,' %')}<td class="n">${l.nb}<td class="n">${l.reussite==null?'—':N(l.reussite,0)+' %'}<td class="n">${N(l.profit_factor)}<td class="n">${N(l.drawdown)} %<td class="n">${N(l.sharpe)}</tr>`).join('')}</table></div>${courbe(r.courbe,S.depart)}
+ <p>${r.arret_securite?`Avec l'arrêt de sécurité, le bot se serait mis en pause le ${J(r.arret_securite)}, à ${N(r.rendement_avec_arret)} %.`:"L'arrêt de sécurité (baisse maximale) n'aurait jamais été déclenché."}</p><div class="deux"><div><h3>Par stratégie</h3><ul>${Object.entries(r.par_strategie).map(([k,[n,p]])=>`<li>${E(k)} : ${n} trades, ${sg(p)}`).join('')}</ul></div><div><h3>Par crypto</h3><ul>${Object.entries(r.par_paire).map(([k,[n,p]])=>`<li>${E(k)} : ${n} trades, ${sg(p)}`).join('')}</ul></div></div><p class="doux">Limites : spread passé supposé à 0,05 %, cryptos retirées de la cote absentes. Un bon passé ne garantit rien pour la suite.</p></div>`;return h},
+'Réglages'(){return`<div class="carte"><h2>Tes règles</h2>${Object.entries(S.reglages).map(([k,[d,a,b,n]])=>`<label><span>${E(n)}<small>de ${N(a,a%1?2:0)} à ${N(b,0)}, départ : ${N(d,d%1?2:0)}</small></span><input name="${k}" type="number" step="any" min="${a}" max="${b}" value="${S.cfg[k]}" disabled></label>`).join('')}</div><p class="doux">Trading réel, assistant IA et ventes à découvert : NON DISPONIBLE dans cette version.</p>`}};
+function vue(){if(!S)return;document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-selected',b.dataset.o==onglet));
+ const a=document.activeElement;if(onglet=='Réglages'&&saisie)return;if(a?.id=='jours')return;const foc=a?.dataset?.p;
+ const y=$('vue').querySelector('.defile')?.scrollLeft;$('vue').innerHTML=V[onglet]();if(y)$('vue').querySelector('.defile').scrollLeft=y;if(foc)$('vue').querySelector(`[data-p="${foc}"]`)?.focus();
+ if(onglet=='Réglages')saisie=true;}
+$('vue').onclick=e=>{const l=e.target.closest('[data-p]');if(l){ouvert=ouvert==l.dataset.p?null:l.dataset.p;vue()}};
+$('vue').onkeydown=e=>{const l=e.target.closest('[data-p]');if(l&&(e.key=='Enter'||e.key==' ')){e.preventDefault();ouvert=ouvert==l.dataset.p?null:l.dataset.p;vue()}};
+const B=x=>Uint8Array.from(atob(x),c=>c.charCodeAt());let cle=null,sel='',secret='';
+async function lire(){const j=await(await fetch('donnees.json?'+Date.now(),{cache:'no-store'})).json();if(j.probleme)throw Error(j.probleme);
+ const b=B(j.d),ns=b.slice(0,16).join();if(ns!=sel||!cle){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),'PBKDF2',false,['deriveKey']);cle=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b.slice(0,16),iterations:j.tours},k,{name:'AES-GCM',length:256},false,['decrypt']);sel=ns}
+ let c;try{c=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28),additionalData:new TextEncoder().encode('acti')},cle,b.slice(28))}catch{cle=null;throw Error('Mot de passe incorrect.')}
+ S=JSON.parse(new TextDecoder().decode(c));haut();vue()}
+$('porte').onsubmit=async e=>{e.preventDefault();$('bent').disabled=true;$('perr').textContent='';secret=$('mdp').value;try{await lire();$('mdp').value='';$('porte').hidden=true;document.querySelector('header').hidden=document.querySelector('main').hidden=false}catch(x){secret='';$('perr').textContent=x instanceof SyntaxError||x instanceof TypeError?'La page n\'est pas encore prête, réessaie dans quelques minutes.':x.message}$('bent').disabled=false};
+$('bfer').onclick=()=>location.reload();
+setInterval(()=>{if(S)lire().catch(()=>{$('lien').className='lien';$('lien').textContent='Mise à jour impossible, je réessaie'})},60000);
+</script></body></html>
