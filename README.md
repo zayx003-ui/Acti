@@ -1,14 +1,21 @@
-# ACTI : bot crypto en simulation
+# ACTI : bot crypto, simulation et réel
 
-Vrais prix publics de Revolut X, **argent virtuel**. Aucun ordre réel, aucune clé Revolut. Ce n'est pas un conseil en investissement.
+Prix et ordres **Revolut X** uniquement. Le mode réel est éteint par défaut, plafonné à 50 € dans le code, et s'éteint tout seul après 30 jours. Aucun gain n'est garanti ; ce n'est pas un conseil en investissement.
 
-- **Voir le bot** : https://zayx003-ui.github.io/Acti/ (mot de passe demandé)
-- **Le commander** : onglet *Actions* > *Bot ACTI* > *Run workflow*, puis choisir `pause`, `reprendre`, `urgence`, `vendre` ou `test`. Seul le propriétaire du dépôt peut le faire.
+- **Page** : https://zayx003-ui.github.io/Acti/ (mot de passe demandé)
+- **Appli Android** : https://github.com/zayx003-ui/Acti/releases/download/appli/ACTI.apk
+- **Secours sans la page** : onglet *Actions* > *Bot ACTI* > *Run workflow* > `urgence` (vend tout et éteint)
 
 ## Sécurité
-Le code est public, les données non : l'état du bot et la page sont chiffrés (AES-256-GCM, clé dérivée du mot de passe par PBKDF2). Le mot de passe est dans le secret GitHub `ACTI_MDP`. S'il est perdu ou changé, l'ancien état est illisible : supprimer la branche `etat` pour repartir de zéro.
+| Secret GitHub | Rôle |
+|---|---|
+| `ACTI_MDP` | chiffre l'état, la page, les commandes et la signature de l'appli (AES-256) |
+| `REVX_CLE` | clé API Revolut X |
+| `REVX_PRIVEE` | clé privée Ed25519 qui signe les ordres |
 
-## Fonctionnement
-Un passage environ toutes les 15 minutes, parfois en retard selon GitHub. Entre deux passages, le stop n'est pas surveillé en direct : le bot relit ensuite les bougies d'une minute manquées.
+Une commande n'est acceptée que chiffrée avec le mot de passe, une seule fois, pendant 30 minutes. Un achat est enregistré avant d'être envoyé, porte un identifiant unique et n'est jamais renvoyé à l'aveugle. Après chaque achat, un ordre stop + objectif est posé chez Revolut X puis relu ; s'il n'est pas confirmé, le bot revend.
+
+## Fichiers
+`strategie.py` règles · `backtest.py` test sur le passé · `compte.py` vie d'une position et courtiers · `prive.py` ordres signés · `revolutx.py` données publiques · `robot.py` un passage complet · `page.html` la page · `android/` l'appli
 
 Tests : `pip install cryptography && python -m unittest discover tests`

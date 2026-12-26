@@ -74,6 +74,7 @@ class RevolutX:
                 continue
             sortie[nom.replace("/", "-")] = {
                 "pas": p.get("base_step") or "0.00000001",
+                "pas_prix": p.get("quote_step") or "0.01",
                 "min": _nombre(p.get("min_order_size")) or 0.0,
                 "min_devise": _nombre(p.get("min_order_size_quote")) or 0.0,
             }
@@ -91,6 +92,7 @@ class RevolutX:
                 continue  # donnée incohérente : on l'ignore
             sortie[str(t.get("symbol", "")).replace("/", "-")] = {
                 "bid": bid, "ask": ask,
+                "indice": _nombre(t.get("index_price")),
                 "var24": _nombre(t.get("price_change_24h")),
                 "vol24": _nombre(t.get("quote_volume_24h")),
             }

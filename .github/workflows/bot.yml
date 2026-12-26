@@ -1,16 +1,21 @@
-name: Bot ACTI (simulation)
+name: Bot ACTI
 on:
   schedule:
     - cron: "3,18,33,48 * * * *"
   push:
     branches: [main]
+    paths-ignore: ["android/**", ".github/workflows/apk.yml", "README.md"]
   workflow_dispatch:
     inputs:
+      commande:
+        description: Commande chiffrée envoyée par la page (laisser vide)
+        required: false
+        default: ""
       action:
-        description: Que doit faire le bot ?
+        description: Sans la page, que faire ?
         type: choice
         default: passage
-        options: [passage, pause, reprendre, urgence, vendre, test]
+        options: [passage, urgence, test]
 permissions:
   contents: write
   pages: write
@@ -44,16 +49,13 @@ jobs:
       - name: Passage du bot
         env:
           ACTI_MDP: ${{ secrets.ACTI_MDP }}
-          ACTION: ${{ inputs.action || 'passage' }}
-        run: python nuage.py travail/acti.enc site "$ACTION"
+          REVX_CLE: ${{ secrets.REVX_CLE }}
+          REVX_PRIVEE: ${{ secrets.REVX_PRIVEE }}
+          COMMANDE: ${{ inputs.commande }}
+          ACTION: ${{ inputs.action }}
+        run: python robot.py travail/acti.enc site
       - name: Enregistrer l'état chiffré
-        run: |
-          [ -f travail/acti.enc ] || exit 0
-          rm -rf /tmp/etat && mkdir /tmp/etat && cp travail/acti.enc /tmp/etat/
-          blob=$(git hash-object -w /tmp/etat/acti.enc)
-          arbre=$(printf '100644 blob %s\tacti.enc\n' "$blob" | git mktree)
-          commit=$(git -c user.name=acti -c user.email=acti@users.noreply.github.com commit-tree "$arbre" -m "État chiffré")
-          git push --quiet --force origin "$commit:refs/heads/etat"
+        run: bash pousser_etat.sh travail/acti.enc
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

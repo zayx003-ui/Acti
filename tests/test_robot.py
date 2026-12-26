@@ -1,0 +1,326 @@
+import base64
+import json
+import math
+import os
+import random
+import sys
+import tempfile
+import time
+import unittest
+from decimal import Decimal as D
+from pathlib import Path
+
+ICI = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(ICI), ICI]
+import backtest as B
+import robot
+import strategie as S
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from faux_revolutx import Bourse
+from prive import ComptePrive
+from revolutx import ErreurAPI, RevolutX
+
+H, MDP = S.HEURE, "phrase de test seulement"
+T0 = (int(time.time() * 1000) // S.JOUR - 125) * S.JOUR
+
+
+def marche(n, graine, prix):
+    r, b = random.Random(graine), []
+    for i in range(n):
+        o = prix
+        c = o * (1 + r.gauss(0.0004 * math.sin(i / 150) + 0.0002, 0.006))
+        b.append([T0 + i * H, o, max(o, c) * 1.002, min(o, c) * .998, c, r.uniform(5, 30)])
+        prix = c
+    return b
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        k = Ed25519PrivateKey.generate()
+        self.x = Bourse({"BTC-EUR": marche(3100, 1, 40000.), "ETH-EUR": marche(3100, 2, 2000.)}, 0, k.public_key())
+        self.x.now = T0 + 2990 * H + 180_000
+        self.url = self.x.servir()
+        pem = k.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+        self.prive = ComptePrive("k" * 64, pem, self.url)
+        self.sauves = []
+        self.r = self.robot()
+        self.r.lire_marche()
+
+    def tearDown(self):
+        self.x.serveur.shutdown()
+        self.x.serveur.server_close()
+
+    def robot(self, etat=None, prive=True):
+        return robot.Robot(etat, RevolutX(self.url, pause=0), self.prive if prive else None, lambda: self.x.now, lambda s: None,
+                           lambda e: self.sauves.append(json.dumps(e)))
+
+    def allumer(self):
+        self.r.commander({"id": "on", "t": self.x.now, "type": "reel_on"})
+        self.assertTrue(self.r.e["commandes"][-1]["ok"], self.r.e["commandes"][-1])
+
+    def signal(self, p="BTC-EUR"):
+        d = {"paire": p, "bougie": self.x.now // H * H - H, "prix": self.r.prix[p]["bid"], "stop_rel": .02, "objectif_rel": .05,
+             "strategie": "tendance", "score": 80, "pour": [], "indicateurs": {"atr_pct": 1}}
+        self.r._proposer(d)
+        return d
+
+    def tour(self, minutes=15):
+        self.x.now += minutes * 60_000
+        self.r.lire_prix()
+        self.r.probleme = ""
+        self.r._surveiller()
+
+    def achats(self):
+        return [json.loads(c) for m, f, c in self.x.recus if m == "POST" and '"buy"' in c]
+
+
+class Reel(Base):
+    def test_eteint_par_defaut(self):
+        d = self.signal()
+        self.assertIsNotNone(self.r.sim.e["position"])
+        self.assertEqual(self.achats(), [])
+        self.assertIn("Réel", d["refus"])
+
+    def test_achat_protege_puis_stop(self):
+        self.allumer()
+        self.signal()
+        p = self.r.reel.e["position"]
+        self.assertLessEqual(p["paye"], 1.5)  # 75 % de 2 €
+        o = self.x.ordres[p["protection"]]
+        self.assertEqual(o["type"], "tpsl")
+        self.assertAlmostEqual(float(o["stop_loss"]["trigger_price"]), p["entree_prix"] * .98, delta=.02)
+        self.assertLessEqual(D(o["quantity"]), D(str(p["quantite"])))
+        self.x.bouger("BTC-EUR", p["stop"] * .999)
+        self.tour()
+        self.assertIsNone(self.r.reel.e["position"])
+        t = self.r.reel.e["trades"][-1]
+        self.assertEqual(t["motif"], "Stop-loss")
+        self.assertAlmostEqual(self.r.reel.valeur(), float(self.x.soldes["EUR"][0]), places=4)  # le bot et la bourse sont d'accord
+        self.assertTrue(-.05 < t["pnl"] < -.02, t["pnl"])
+        s = self.r.sim.e["trades"][-1]
+        self.assertAlmostEqual(s["pnl"], t["pnl"], delta=.004)  # la simulation ressemble au réel
+
+    def test_objectif(self):
+        self.allumer()
+        self.signal()
+        self.x.bouger("BTC-EUR", self.r.reel.e["position"]["objectif"] * 1.001)
+        self.tour()
+        self.assertEqual(self.r.reel.e["trades"][-1]["motif"], "Objectif atteint")
+        self.assertGreater(self.r.reel.e["trades"][-1]["pnl"], .05)
+
+    def test_reponse_perdue_un_seul_achat(self):
+        self.allumer()
+        self.x.pannes.add("reponse_perdue")
+        self.signal()
+        self.assertEqual(len(self.achats()), 1)
+        self.assertIsNotNone(self.r.reel.e["position"]["protection"])
+
+    def test_plantage_apres_achat(self):
+        """Le programme meurt juste après l'envoi : au passage suivant il retrouve l'achat et le protège."""
+        self.allumer()
+        self.x.pannes |= {"reponse_perdue", "historique"}
+        self.signal()
+        self.assertIsNotNone(self.r.reel.e["intention"])
+        etat = next(s for s in reversed(self.sauves) if json.loads(s)["reel"]["intention"])
+        self.r = self.robot(json.loads(etat))
+        self.x.pannes.clear()
+        self.r.lire_marche()
+        self.signal("ETH-EUR")  # aucun second achat tant que le doute existe
+        self.assertEqual(len(self.achats()), 1)
+        self.tour()
+        p = self.r.reel.e["position"]
+        self.assertEqual(self.x.ordres[p["protection"]]["status"], "new")
+        self.assertEqual(len(self.achats()), 1)
+
+    def test_stop_refuse_on_revend(self):
+        self.allumer()
+        self.x.pannes.add("refus_stop")
+        self.signal()
+        self.assertIsNone(self.r.reel.e["position"])
+        self.assertEqual(self.r.reel.e["trades"][-1]["motif"], "Stop impossible à poser")
+        self.assertLess(float(self.x.soldes["BTC"][0]), 1e-7)
+
+    def test_achat_partiel(self):
+        self.allumer()
+        self.x.pannes.add("partiel")
+        self.signal()
+        p = self.r.reel.e["position"]
+        self.assertTrue(.7 < p["paye"] < 1)
+        self.assertLessEqual(float(self.x.ordres[p["protection"]]["quantity"]), p["quantite"])
+
+    def test_vente_demandee(self):
+        self.allumer()
+        self.signal()
+        self.r.commander({"id": "v", "t": self.x.now, "type": "reel_vendre"})
+        self.tour()
+        self.assertIsNone(self.r.reel.e["position"])
+        self.assertFalse(self.r.reel.e["actif"])
+        self.assertFalse([o for o in self.x.ordres.values() if o["status"] == "new"])
+        self.assertEqual(self.r.reel.e["trades"][-1]["motif"], "Vente demandée par toi")
+
+    def test_panne_totale_garde_le_stop(self):
+        self.allumer()
+        self.signal()
+        self.x.pannes.add("tout")
+        self.r._surveiller()
+        self.assertTrue(self.r.probleme)
+        self.x.pannes.clear()
+        self.assertEqual(self.x.ordres[self.r.reel.e["position"]["protection"]]["status"], "new")
+
+    def test_stop_annule_a_la_main_est_repose(self):
+        self.allumer()
+        self.signal()
+        ancien = self.r.reel.e["position"]["protection"]
+        self.prive.annuler(ancien)
+        self.tour()
+        neuf = self.r.reel.e["position"]["protection"]
+        self.assertNotEqual(ancien, neuf)
+        self.assertEqual(self.x.ordres[neuf]["status"], "new")
+
+    def test_vendue_ailleurs(self):
+        self.allumer()
+        self.signal()
+        self.prive.annuler(self.r.reel.e["position"]["protection"])
+        self.x.soldes["BTC"] = [D(0), D(0)]
+        self.tour()
+        self.assertFalse(self.r.reel.e["actif"])
+        self.assertTrue(self.r.reel.e["trades"][-1]["estime"])
+
+    def test_ne_touche_pas_aux_autres_cryptos(self):
+        self.x.soldes["BTC"] = [D("0.5"), D(0)]
+        self.allumer()
+        self.signal()
+        self.r.commander({"id": "v", "t": self.x.now, "type": "reel_vendre"})
+        self.tour()
+        self.assertGreaterEqual(self.x.soldes["BTC"][0], D("0.5"))
+
+    def test_solde_insuffisant(self):
+        self.x.soldes["EUR"][0] = D("0.40")
+        self.r.commander({"id": "a", "t": self.x.now, "type": "reel_on"})
+        c = self.r.e["commandes"][-1]
+        self.assertFalse(c["ok"])
+        self.assertIn("Pas possible", c["texte"])
+
+    def test_plafond(self):
+        with self.assertRaises(ValueError):
+            self.r.regler({"somme": 51})
+        with self.assertRaises(ErreurAPI):
+            self.r.reel.c.acheter("x", "BTC-EUR", D(1), D(60), {"now": 0})
+        self.assertEqual(self.achats(), [])
+
+    def test_perte_totale(self):
+        self.allumer()
+        self.r.reel.e["gagne"] = -.55
+        self.tour()
+        self.assertFalse(self.r.reel.e["actif"])
+        self.signal()
+        self.assertEqual(self.achats(), [])
+
+    def test_30_jours(self):
+        self.allumer()
+        self.r.reel.e["expire"] = self.x.now
+        self.tour()
+        self.assertFalse(self.r.reel.e["actif"])
+
+    def test_indice_eloigne(self):
+        self.allumer()
+        self.x.ecart = 1.02
+        self.r.lire_prix()
+        self.assertIn("marché mondial", self.signal()["refus"]["Réel"])
+        self.assertEqual(self.achats(), [])
+
+    def test_sauvegarde_impossible_pas_d_ordre(self):
+        self.allumer()
+
+        def echec():
+            raise OSError
+        self.r.reel.enregistrer = echec
+        self.signal()
+        self.assertEqual(self.achats(), [])
+
+    def test_trades_du_jour(self):
+        self.r.regler({"trades_jour": 1})
+        self.allumer()
+        self.signal()
+        self.x.bouger("BTC-EUR", self.r.reel.e["position"]["objectif"] * 1.001)
+        self.tour(1)
+        self.signal("ETH-EUR")
+        self.assertEqual(len(self.achats()), 1)
+
+    def test_mauvaise_cle(self):
+        k = Ed25519PrivateKey.generate().private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+        self.prive = ComptePrive("k" * 64, k, self.url)
+        self.r = self.robot()
+        self.r.commander({"id": "a", "t": self.x.now, "type": "reel_on"})
+        self.assertFalse(self.r.e["commandes"][-1]["ok"])
+
+
+class Commandes(Base):
+    def test_une_seule_fois(self):
+        c = {"id": "z", "t": self.x.now, "type": "regler", "reglages": {"somme": 5}}
+        self.r.commander(c)
+        self.r.commander({**c, "reglages": {"somme": 9}})
+        self.assertEqual(self.r.e["reglages"]["somme"], 5)
+        self.assertEqual(self.r.sim.valeur(), 5)
+        self.r.commander({"id": "vieux", "t": self.x.now - 3 * H, "type": "reel_on"})
+        self.assertFalse(self.r.e["reel"]["actif"])
+        self.r.commander({"id": "x", "t": self.x.now, "type": "__init__"})
+        self.assertFalse(self.r.e["commandes"][-1]["ok"])
+
+    def test_reglages_refuses(self):
+        for n in ({"stop": 0}, {"somme": "2"}, {"somme": True}, {"cryptos": []}, {"stop": 5, "objectif": 4}, {"profil": "yolo"}):
+            with self.assertRaises(ValueError):
+                self.r.regler(n)
+        self.assertEqual(self.r.e["reglages"], robot.DEPART)
+
+    def test_passage_complet_chiffre(self):
+        with tempfile.TemporaryDirectory() as d:
+            e, s = Path(d) / "acti.enc", Path(d) / "site"
+            aller = lambda **k: robot.principal(e, s, client=RevolutX(self.url, pause=0), prive=self.prive, mdp=k.pop("mdp", MDP),
+                                                attendre=lambda s: None, horloge=lambda: self.x.now, **k)
+            r = aller()
+            self.assertEqual(r.probleme, "")
+            self.assertEqual(r.e["test"]["etat"], "fini", r.e["test"])
+            brut = e.read_bytes() + (s / "donnees.json").read_bytes() + (s / "notif.json").read_bytes()
+            self.assertNotIn(b"BTC", brut)
+            coffre = robot.Coffre(MDP)
+            cmd = robot.b64(coffre.fermer(json.dumps({"id": "1", "t": self.x.now, "type": "reel_on"}).encode(), b"acti-commande"))
+            self.assertTrue(aller(commande=cmd).e["reel"]["actif"])
+            faux = robot.b64(robot.Coffre("un autre mot de passe").fermer(b'{"id":"2","t":0,"type":"reel_off"}', b"acti-commande"))
+            self.assertTrue(aller(commande=faux).e["reel"]["actif"])
+            avant = e.read_bytes()
+            self.assertIsNone(aller(mdp="mauvais mot de passe !"))
+            self.assertEqual(e.read_bytes(), avant)
+            self.assertFalse(aller(action="urgence").e["reel"]["actif"])
+            n = json.loads((s / "notif.json").read_text())
+            x = base64.b64decode(n["d"])
+            cle = base64.b64decode(r.e["notif"]["cle"])
+            self.assertIn("Réel", robot.AESGCM(cle).decrypt(x[:12], x[12:], None).decode())
+
+    def test_resume_du_dimanche(self):
+        self.x.now += (6 - time.gmtime(self.x.now / 1000).tm_wday) * S.JOUR
+        self.x.now = self.x.now // S.JOUR * S.JOUR + 18 * H
+        self.r.resumer()
+        self.r.resumer()
+        self.assertEqual(sum(x["titre"] == "Résumé de la semaine" for x in self.r.e["notif"]["liste"]), 1)
+
+    def test_simulation_seule_sans_cle(self):
+        self.r = self.robot(prive=False)
+        self.r.passage()
+        self.assertEqual(self.r.probleme, "")
+
+
+class Regles(unittest.TestCase):
+    def test_backtest_suit_les_reglages(self):
+        b = {"BTC-EUR": marche(3000, 5, 100.)}
+        cfg = {**S.DEFAUT, "stop_fixe": 2, "objectif_fixe": 6, "part": 75, "suiveur": False, "score_min": 50}
+        r = B.simuler(b, cfg, 2.0, arret_drawdown=False)
+        self.assertGreater(len(r["trades"]), 3)
+        for t in r["trades"]:
+            self.assertAlmostEqual(t["stop"] / t["entree_prix"], .98, places=6)
+            self.assertLess(t["quantite"] * t["entree_prix"], 2.2)
+
+
+if __name__ == "__main__":
+    unittest.main()

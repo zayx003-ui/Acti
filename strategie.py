@@ -192,9 +192,12 @@ def decider(f, i, cfg, spread=0.05, btc=None):
         strat = "rebond"
 
     blocages = []
-    stop = cfg["stop_atr"] * a / c
+    # Stop et objectif : automatiques (selon la volatilité) ou choisis à la main (en %).
+    fixe = cfg.get("stop_fixe")
+    stop = fixe / 100 if fixe else cfg["stop_atr"] * a / c
     cout = cout_aller_retour(cfg, spread)
-    objectif = cfg["ratio_net"] * (stop + cout) + cout
+    but = cfg.get("objectif_fixe")
+    objectif = but / 100 if but else cfg["ratio_net"] * (stop + cout) + cout
     if strat:
         seuil = cfg["score_min"] - (SCORE_REBOND if strat == "rebond" else 0)
         tests = [
@@ -205,9 +208,10 @@ def decider(f, i, cfg, spread=0.05, btc=None):
             (a > 2.5 * f["atr_median"][i], "Volatilité anormale"),
             (c - f["ema20"][i] > 3 * a, "Hausse trop rapide, prix loin de sa moyenne"),
             (r > 78, "Surachat (RSI trop haut)"),
-            (stop > 0.06, "Stop trop éloigné"),
-            (stop < 0.003, "Stop trop proche, le bruit le toucherait"),
+            (not fixe and stop > 0.06, "Stop trop éloigné"),
+            (not fixe and stop < 0.003, "Stop trop proche, le bruit le toucherait"),
             (cout > 0.25 * objectif, "Les coûts mangent trop du gain possible"),
+            (objectif - cout < stop + cout, "Gain visé plus petit que la perte risquée, après frais"),
         ]
         blocages = [m for cond, m in tests if cond]
     return {
@@ -223,7 +227,10 @@ def decider(f, i, cfg, spread=0.05, btc=None):
 # --------------------------------------------------------------------- risque
 def taille(capital, cash, prix, stop_rel, cout_rel, cfg, paire=None):
     """Quantité telle que stop touché + coûts = risque prévu. 0 si impossible."""
-    montant = capital * cfg["risque_trade"] / 100 / (stop_rel + cout_rel)
+    if cfg.get("part"):  # part du capital choisie à la main
+        montant = capital * cfg["part"] / 100
+    else:
+        montant = capital * cfg["risque_trade"] / 100 / (stop_rel + cout_rel)
     montant = min(montant, cash * 0.98)
     paire = paire or {"pas": "0.00000001", "min": 0, "min_devise": 0}
     pas = Decimal(str(paire["pas"]))
@@ -257,6 +264,8 @@ def limites(now, capital, plus_haut, debut_jour, debut_semaine, trades, cfg):
 def suivre(pos, haut, atr_actuel, cfg):
     """Remonte le stop si le trade gagne. Un stop ne redescend JAMAIS."""
     pos["plus_haut"] = max(pos["plus_haut"], haut)
+    if cfg.get("suiveur") is False:  # stop et objectif fixes, comme les ordres posés chez Revolut X
+        return None
     r = pos["entree_prix"] - pos["stop_initial"]
     gain, stop, motif = pos["plus_haut"] - pos["entree_prix"], pos["stop"], None
     if gain >= r and pos["entree_prix"] * (1 + pos["cout_rel"]) > stop:
@@ -272,6 +281,6 @@ def suivre(pos, haut, atr_actuel, cfg):
 def sortie_signal(f, i, pos, now, cfg):
     if now - pos["entree"] >= cfg["duree_max"] * HEURE:
         return "Durée maximale atteinte"
-    if f["t4h"][i] == -1:
+    if cfg.get("suiveur") is not False and f["t4h"][i] == -1:
         return "Signal invalidé : tendance 4 h devenue baissière"
     return None
