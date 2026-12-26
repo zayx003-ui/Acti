@@ -6,6 +6,7 @@ import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.job.JobInfo;
+import android.appwidget.AppWidgetManager;
 import android.app.job.JobScheduler;
 import android.content.ComponentName;
 import android.content.ContentValues;
@@ -55,7 +56,7 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
-    static final int VERSION = 2;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
+    static final int VERSION = 3;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
     private ValueCallback<Uri[]> choixFichier;
     private String ecran = "";
@@ -314,6 +315,24 @@ public class Principale extends Activity {
         @JavascriptInterface
         public int version() {
             return VERSION;
+        }
+
+        /** Pose un widget sur l'écran d'accueil : le téléphone demande confirmation. */
+        @JavascriptInterface
+        public boolean widget(boolean pepite) {
+            AppWidgetManager m = getSystemService(AppWidgetManager.class);
+            try {
+                return m != null && m.isRequestPinAppWidgetSupported()
+                        && m.requestPinAppWidget(new ComponentName(Principale.this, pepite ? WidgetPepite.class : WidgetSolde.class), null, null);
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** Page d'infos de l'appli : démarrage automatique, batterie, raccourcis. */
+        @JavascriptInterface
+        public void infos() {
+            runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         }
 
         @JavascriptInterface

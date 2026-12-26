@@ -14,4 +14,7 @@ sleep 8
 adb logcat -d > /tmp/log.txt
 if grep -E "FATAL EXCEPTION|ANR in fr.acti" /tmp/log.txt; then exit 1; fi
 adb shell pidof fr.acti.bot > /dev/null
+n=$(adb shell dumpsys appwidget | grep -c 'fr.acti.bot/fr.acti.bot.Widget' || true)
+[ "$n" -ge 2 ]
+echo "::notice::Widgets reconnus par Android : $n"
 echo "::notice::L'appli s'installe, s'ouvre et reste ouverte"
