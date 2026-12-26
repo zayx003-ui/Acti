@@ -20,6 +20,8 @@ import android.os.CancellationSignal;
 import android.provider.MediaStore;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
@@ -36,6 +38,8 @@ import android.widget.ImageView;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.security.KeyStore;
 
 import javax.crypto.Cipher;
@@ -135,6 +139,7 @@ public class Principale extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (voix != null) voix.shutdown();
         web.destroy();
         super.onDestroy();
     }
@@ -220,7 +225,48 @@ public class Principale extends Activity {
     }
 
     /** Une fois la page ouverte, elle confie à l'appli la clé qui sert UNIQUEMENT à lire les notifications. */
+    private TextToSpeech voix;
+
+    /** Lecture à voix haute, avec la voix française du téléphone. */
+    private void lire(String t) {
+        if (voix != null) {
+            voix.speak(t, TextToSpeech.QUEUE_FLUSH, null, "pepite");
+            return;
+        }
+        voix = new TextToSpeech(this, etat -> {
+            if (etat != TextToSpeech.SUCCESS || voix == null) return;
+            voix.setLanguage(Locale.FRANCE);
+            voix.speak(t, TextToSpeech.QUEUE_FLUSH, null, "pepite");
+        });
+    }
+
+    /** Retour de la dictée : le texte est mis dans la case, jamais envoyé tout seul. */
+    @Override
+    protected void onActivityResult(int code, int resultat, Intent d) {
+        super.onActivityResult(code, resultat, d);
+        ArrayList<String> r = code == 7 && resultat == RESULT_OK && d != null ? d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
+        if (r != null && !r.isEmpty()) dire("window.micro&&micro(" + JSONObject.quote(r.get(0)) + ")");
+    }
+
     private class Pont {
+        @JavascriptInterface
+        public void parler(String t) {
+            if (t != null && !t.isEmpty()) runOnUiThread(() -> lire(t.length() > 3000 ? t.substring(0, 3000) : t));
+        }
+
+        @JavascriptInterface
+        public void ecouter() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR").putExtra(RecognizerIntent.EXTRA_PROMPT, "Je t'écoute, chef"), 7);
+                } catch (RuntimeException e) {
+                    dire("avis('Ton téléphone n\\'a pas de dictée vocale.')");
+                }
+            });
+        }
+
         @JavascriptInterface
         public void notif(String cle) {
             if (cle != null && cle.matches("[A-Za-z0-9+/=]{44}"))

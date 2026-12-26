@@ -1,29 +1,46 @@
-/* Pépite, le compagnon d'ACTI : corps en images découpées (js/pepite), visage dessiné, 17 animations, et le chat qui s'ouvre quand on le touche. */
+/* Pépite, le compagnon d'ACTI : corps en images découpées (js/pepite), visage dessiné, animations, tenues et gestes, et le chat qui s'ouvre quand on le touche. */
 (() => {
   const I = (n, c) => `<g class="${c}"><image href="js/pepite/${n}.webp" x="10.6" y="0" width="98.700" height="124.600"/></g>`;
-  /* Un œil : une pastille de lumière dorée avec son halo, comme affichée sur l'écran. */
-  const OEIL = x => `<g><rect class="halo" x="${x - 6.4}" y="43.600" width="12.800" height="17.800" rx="6.400"/><rect class="led" x="${x - 4.2}" y="45.800" width="8.400" height="13.400" rx="4.200"/></g>`;
+  /* Un œil : lumière dorée avec son halo, la paupière un peu baissée et inclinée. */
+  const OEIL = (x, k) => `<g><path class="halo" d="M${x - 6.2} ${51 + k}Q${x - 6.2} ${48.2 + k} ${x - 3.6} ${48.4 + k * .7}L${x + 3.6} ${48.4 - k * .7}Q${x + 6.2} ${48.2 - k} ${x + 6.2} ${51 - k}V55.500a6.200 6.200 0 0 1-12.400 0Z"/><path class="led" d="M${x - 4.4} ${51.500 + k * .8}Q${x - 4.4} ${50 + k * .8} ${x - 2.8} ${50.100 + k * .5}L${x + 2.8} ${50.100 - k * .5}Q${x + 4.4} ${50 - k * .8} ${x + 4.4} ${51.500 - k * .8}V55.300a4.400 4.400 0 0 1-8.800 0Z"/></g>`;
+  /* Tenues : une seule à la fois, choisie par la date, l'heure ou ce qui se passe. */
+  const TENUES = `<g class="t t-noel"><path d="M57 29Q70 2 94 16Q88 18 88 31Z" fill="#c8323c"/><path d="M55 30Q72 21 90 32" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="95" cy="17" r="5" fill="#fff"/></g>
+<g class="t t-halloween"><path d="M50 30Q72 20 96 34Q72 32 50 30Z" fill="#7a4fd0"/><path d="M61 28L82 2L86 30Q73 25 61 28Z" fill="#5a35a8"/><path d="M62 25Q74 21 86 27" fill="none" stroke="#f0892f" stroke-width="4"/></g>
+<g class="t t-fete"><path d="M62 28L80 0L88 31Q74 24 62 28Z" fill="#3f8fd6"/><path d="M69 17L84 20M65 24L87 27" stroke="#ffd980" stroke-width="3"/><circle cx="80" cy="0" r="4" fill="#ff6f77"/></g>
+<g class="t t-nuit"><path d="M56 29Q66 4 88 14Q104 22 101 40Q92 36 88 31Z" fill="#4c62a8"/><path d="M55 30Q72 21 90 32" fill="none" stroke="#dfe5f7" stroke-width="5" stroke-linecap="round"/><circle cx="101" cy="42" r="4.500" fill="#dfe5f7"/></g>
+<g class="t t-couronne"><path d="M60 27L58 9L68 17L76 5L83 18L93 12L89 31Q74 22 60 27Z" fill="#ffd24a" stroke="#a8741d" stroke-width="1.500" stroke-linejoin="round"/><circle cx="76" cy="20" r="2.500" fill="#e2434f"/></g>`;
+  const LUNETTES = `<g class="t t-lunettes"><path d="M39 46h19q1 13-9 13t-10-13ZM62 46h19q1 13-9 13t-10-13Z" fill="#050505" stroke="#ffd980" stroke-width="1.600"/><path d="M57 48q3-2 6 0" fill="none" stroke="#ffd980" stroke-width="2"/><path d="M43 49l5 0M66 49l5 0" stroke="#fff" stroke-width="1.500" opacity=".7"/></g>`;
+  const GILET = `<g class="t gilet"><path d="M31 82Q45 79 57 80L56 112Q42 111 33 102Z" fill="#e8622c"/><path d="M89 82Q75 79 63 80L64 112Q78 111 87 102Z" fill="#e8622c"/><path d="M31 92L56.500 93M89 92L63.500 93" stroke="#ffe9a8" stroke-width="4"/><text x="60" y="105" text-anchor="middle">RÉEL</text></g>`;
+  /* Objets des petites occupations */
+  const OBJETS = `<g class="o o-pieces"><ellipse cx="60" cy="104" rx="15" ry="4" fill="#b8802a"/><ellipse cx="60" cy="100" rx="15" ry="4" fill="#ffd24a"/><ellipse class="saute" cx="60" cy="88" rx="9" ry="9" fill="#ffd24a" stroke="#a8741d" stroke-width="2"/></g>
+<g class="o o-journal"><path d="M30 74L60 78V106L30 101ZM90 74L60 78V106L90 101Z" fill="#efeee9" stroke="#8d8c86" stroke-width="1.500"/><path d="M35 82l19 2.500M35 88l19 2.500M35 94l12 1.500M66 84.500l19-2.500" stroke="#55585a" stroke-width="2"/><path d="M66 100l6-7 5 4 8-10" fill="none" stroke="#0b7d54" stroke-width="2.500"/></g>
+<g class="o o-muscu"><path d="M14 30H106" stroke="#c8ccd0" stroke-width="4"/><path d="M12 18v24M108 18v24" stroke="#5b6166" stroke-width="9" stroke-linecap="round"/></g>
+<g class="o o-cafe"><path d="M76 82h20v13q0 7-10 7t-10-7Z" fill="#fff"/><path d="M96 85q8 0 7 6t-8 5" fill="none" stroke="#fff" stroke-width="3"/><path class="vapeur" d="M82 78q-3-4 0-8M90 78q-3-4 0-8" fill="none" stroke="#c9cdd0" stroke-width="2.500" stroke-linecap="round"/></g>
+<g class="o o-peche"><path d="M86 86L116 50" stroke="#9a6a34" stroke-width="3" stroke-linecap="round"/><g class="fil"><path d="M116 50V98" stroke="#c9cdd0" stroke-width="1.200"/><circle cx="116" cy="103" r="6" fill="#ffd24a" stroke="#a8741d" stroke-width="1.500"/></g></g>
+<g class="o o-zen"><ellipse cx="60" cy="120" rx="34" ry="4" fill="#dcb25a" opacity=".45"/><circle cx="60" cy="70" r="56" fill="none" stroke="#dcb25a" stroke-width="1.500" opacity=".5"/></g>
+<g class="o o-crypto"><circle cx="98" cy="58" r="17" fill="#ffd24a" stroke="#a8741d" stroke-width="2"/><text class="sym" x="98" y="62.500" text-anchor="middle">BTC</text></g>`;
   const DESSIN = `<svg viewBox="0 0 120 130" aria-hidden="true"><ellipse class="ombre" cx="60" cy="123" rx="27" ry="3.500"/>
 <g class="tout">${I('piedg', 'pied g')}${I('piedd', 'pied d')}${I('antenne', 'antenne')}${I('corps', 'corps')}
-<g class="ecran"><g class="visage"><g class="yeux">${OEIL(48.5)}${OEIL(71.5)}</g>
+<g class="ecran"><g class="visage"><g class="suit"><g class="yeux">${OEIL(48.5, -.7)}${OEIL(71.5, .7)}</g>
 <path class="ravi" d="M43 55q5.500-8 11 0M66 55q5.500-8 11 0"/><path class="clos" d="M43 52.500q5.500 4 11 0M66 52.500q5.500 4 11 0"/><path class="clin" d="M66 53.500q5.500 3 11 0"/>
-<path class="b sourire" d="M53 66q7 5 14 0"/><path class="b moue" d="M54 69q6-5 12 0"/><path class="b ouverte" d="M54 64.500h12q0 6.500-6 6.500t-6-6.500Z"/></g></g>
-<path class="larme" d="M80 58q5 8 0 10q-5-2 0-10"/>${I('brasg', 'bras g')}${I('brasd', 'bras d')}<g class="loupe"><circle cx="104" cy="66" r="10"/><path d="M102 76L99 87"/></g></g>
+<path class="b sourire" d="M55.500 66.500q5 3 9-.8"/><path class="b moue" d="M54 69q6-5 12 0"/><path class="b ouverte" d="M54 64.500h12q0 6.500-6 6.500t-6-6.500Z"/></g>${LUNETTES}</g></g>${TENUES}${GILET}
+<path class="larme" d="M80 58q5 8 0 10q-5-2 0-10"/>${I('brasg', 'bras g')}${I('brasd', 'bras d')}${OBJETS}<g class="loupe"><circle cx="104" cy="66" r="10"/><path d="M102 76L99 87"/></g></g>
 <g class="zzz"><path d="M88 26h8l-8 9h8"/><path d="M100 10h10l-10 11h10"/></g><g class="bulles"><circle cx="90" cy="24" r="3.500"/><circle cx="101" cy="16" r="4.500"/><circle cx="111" cy="6" r="5"/></g>
 <g class="etoiles"><path d="M14 30l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M106 24l2.500 6 6 2.500-6 2.500-2.500 6-2.500-6-6-2.500 6-2.500z"/><path d="M24 6l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g><path class="oh" d="M102 10v16M102 35v.5"/></svg>`;
-  const DUREES = { cligne: 260, regarde: 1800, penche: 1500, coucou: 1700, saute: 750, danse: 2400, baille: 2000, parle: 2200, gagne: 3200, triste: 3000, surpris: 900, marche: 700, charme: 1300 };
-  const HASARD = ['cligne', 'cligne', 'cligne', 'regarde', 'penche', 'cligne', 'baille', 'danse', 'coucou', 'saute', 'charme', 'charme'];
+  const DUREES = { cligne: 260, regarde: 1800, penche: 1500, coucou: 1700, saute: 750, danse: 2400, baille: 2000, parle: 2200, gagne: 3200, triste: 3000, surpris: 900, marche: 700, charme: 1300, rit: 1500, tournis: 2200, tombe: 1100, montre: 3000, achat: 4200, pieces: 4200, journal: 5000, muscu: 4000, cafe: 4600, peche: 5200, zen: 5600 };
+  const HASARD = ['cligne', 'cligne', 'cligne', 'regarde', 'penche', 'baille', 'danse', 'coucou', 'saute', 'charme', 'pieces', 'journal', 'muscu', 'cafe', 'peche', 'zen'];
   const lire = k => { try { return localStorage.getItem('acti.' + k); } catch { return null; } }, ecrire = (k, v) => { try { localStorage.setItem('acti.' + k, v); } catch { /* sans mémoire */ } };
   const calme = matchMedia('(prefers-reduced-motion:reduce)');
   const el = document.createElement('button'); el.id = 'pepite'; el.className = 'pep'; el.type = 'button'; el.innerHTML = DESSIN; el.setAttribute('aria-label', 'Pépite : ouvrir le chat');
   const mot = document.createElement('div'); mot.id = 'pep-mot'; mot.setAttribute('role', 'status');
   const chat = document.createElement('dialog'); chat.id = 'pep-chat'; chat.setAttribute('aria-label', 'Chat avec Pépite');
   chat.innerHTML = `<div class="pep-tete"><span class="pep">${DESSIN}</span><div><h3>Pépite</h3><p class="petit doux">Ton guide dans ACTI</p></div><button class="rond" aria-label="Fermer">×</button></div><div class="ct"></div>`;
+  const jauge = document.createElement('i'); jauge.id = 'pep-jauge'; jauge.hidden = true; jauge.innerHTML = '<b></b>'; el.append(jauge);
   document.body.append(el, mot, chat);
   const petit = chat.querySelector('.pep'); let fin = 0, etat = '', dernier = Date.now(), tm, tMot, ouvert = false, montre = null;
 
   const poser = a => { for (const x of [el, petit]) { if (x.dataset.a !== a) x.dataset.a = a; } };
-  const repos = () => poser(etat || (Date.now() - dernier > 75e3 && ouvert && !chat.open ? 'dort' : 'respire'));
+  const repos = () => poser(etat || 'respire');
   function jouer(a, ms = DUREES[a]) { clearTimeout(tm); poser('respire'); void el.offsetWidth; poser(a); fin = Date.now() + ms; tm = setTimeout(repos, ms); }
   function dire(t, ms = 5000) { if (cache()) return; mot.textContent = t; placerMot(); mot.classList.add('la'); clearTimeout(tMot); tMot = setTimeout(() => mot.classList.remove('la'), ms); }
   const cache = () => lire('pepite') === 'non';
@@ -35,9 +52,28 @@
   function placerMot() { const r = el.getBoundingClientRect(); mot.style.top = r.top + 8 + 'px'; mot.style.left = pos.d ? 'auto' : r.right + 4 + 'px'; mot.style.right = pos.d ? innerWidth - r.left + 4 + 'px' : 'auto'; }
   let prise;
   el.onpointerdown = e => { prise = { x: e.clientX, y: e.clientY, ox: el.offsetLeft, oy: el.offsetTop, bouge: false }; el.setPointerCapture(e.pointerId); };
-  el.onpointermove = e => { if (!prise) return; const dx = e.clientX - prise.x, dy = e.clientY - prise.y; if (!prise.bouge && Math.hypot(dx, dy) < 8) return; if (!prise.bouge) { prise.bouge = true; el.classList.add('porte'); clearTimeout(tm); poser('surpris'); } const b = bornes(); placer(Math.min(b.x, Math.max(4, prise.ox + dx)), Math.min(b.bas, Math.max(b.haut, prise.oy + dy))); };
-  el.onpointerup = el.onpointercancel = () => { if (!prise) return; const p = prise; prise = null; el.classList.remove('porte'); if (p.bouge) { const b = bornes(); pos = { d: el.offsetLeft > b.x / 2 ? 1 : 0, y: (el.offsetTop - b.haut) / (b.bas - b.haut || 1) }; ecrire('pepite.pos', JSON.stringify(pos)); placer(); jouer('marche'); el.dataset.glisse = Date.now(); } };
-  el.onclick = () => { if (Date.now() - (+el.dataset.glisse || 0) < 400) return; dernier = Date.now(); mot.classList.remove('la'); if (!ouvert) { jouer('coucou'); dire('Salut ! Entre ton mot de passe et je t’accompagne.'); return; } ouvrirChat(); };
+  el.onpointermove = e => { if (!prise) return; const dx = e.clientX - prise.x, dy = e.clientY - prise.y; if (!prise.bouge && Math.hypot(dx, dy) < 8) return; if (!prise.bouge) { prise.bouge = true; el.classList.add('porte'); clearTimeout(tm); poser('pend'); } const b = bornes(); placer(Math.min(b.x, Math.max(4, prise.ox + dx)), Math.min(b.bas, Math.max(b.haut, prise.oy + dy))); };
+  el.onpointerup = el.onpointercancel = () => { if (!prise) return; const p = prise; prise = null; el.classList.remove('porte'); if (p.bouge) { const b = bornes(); pos = { d: el.offsetLeft > b.x / 2 ? 1 : 0, y: (el.offsetTop - b.haut) / (b.bas - b.haut || 1) }; ecrire('pepite.pos', JSON.stringify(pos)); placer(); jouer('saute'); el.dataset.glisse = Date.now(); } };
+  let touches = [];
+  el.onclick = () => {
+    if (Date.now() - (+el.dataset.glisse || 0) < 400) return; dernier = Date.now(); mot.classList.remove('la'); son('pop'); vibre(12);
+    if (!ouvert) { touches = [...touches.filter(t => Date.now() - t < 1500), Date.now()]; if (touches.length > 2) { jouer('rit'); son('rit'); return; } jouer('coucou'); dire('Ton mot de passe, chef ?'); return; }
+    touches = [...touches.filter(t => Date.now() - t < 1200), Date.now()]; clearTimeout(tClic);
+    if (touches.length > 2) { jouer('rit'); son('rit'); vibre([10, 40, 10]); return; }
+    tClic = setTimeout(() => { if (touches.length < 3) ouvrirChat(); }, 330);  // laisse le temps de le chatouiller
+  };
+  let tClic;
+  /* Sons très courts, fabriqués ici, et vibration ; les deux se coupent dans Réglages. */
+  let audio; const bruit = () => lire('pepite.son') !== 'non';
+  function son(n) { if (!bruit()) return; try { audio ??= new AudioContext(); audio.resume?.(); const N = { pop: [[520, .05], [760, .06]], rit: [[700, .06], [880, .06], [700, .06], [980, .08]], gagne: [[523, .09], [659, .09], [784, .09], [1047, .16]], triste: [[392, .14], [330, .22]], note: [[660, .07]], achat: [[587, .08], [880, .1]] }[n]; let t = audio.currentTime + .01; for (const [f, d] of N) { const o = audio.createOscillator(), g = audio.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.045, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d + .02); t += d * .8; } } catch { /* pas de son ici */ } }
+  function vibre(v) { try { if (bruit()) navigator.vibrate?.(v); } catch { /* pas de vibreur */ } }
+  /* Ses yeux suivent le doigt. */
+  addEventListener('pointermove', e => { if (calme.matches) return; const r = el.getBoundingClientRect(), dx = e.clientX - r.left - 34, dy = e.clientY - r.top - 34, l = Math.hypot(dx, dy) || 1; el.style.setProperty('--ex', (pos.d ? 1 : -1) * 3.5 * dx / Math.max(l, 60) + 'px'); el.style.setProperty('--ey', 2.5 * dy / Math.max(l, 60) + 'px'); clearTimeout(el._y); el._y = setTimeout(() => { el.style.setProperty('--ex', '0px'); el.style.setProperty('--ey', '0px'); }, 1200); }, { passive: true });
+  /* Téléphone secoué : le tournis. */
+  let sec = 0, secT = 0; addEventListener('devicemotion', e => { const a = e.accelerationIncludingGravity; if (!a) return; const f = Math.hypot(a.x || 0, a.y || 0, a.z || 0); if (f > 24) { if (Date.now() - secT > 900) sec = 0; secT = Date.now(); if (++sec === 4 && !calme.matches) { jouer('tournis'); vibre(30); dire('Oh là, ça tourne !', 2500); } } });
+  /* Petite promenade le long du bas, puis retour contre un bord. */
+  let marche = 0; function promener() { if (prise || chat.open || document.hidden || cache() || calme.matches || etat || innerWidth > 820 || document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return; const b = bornes(); if (pos.y < .85) return; pos.d = pos.d ? 0 : 1; marche = Date.now(); el.classList.add('balade'); poser('marche-long'); fin = Date.now() + 5200; mot.classList.remove('la'); placer(pos.d ? b.x : 4, b.bas); clearTimeout(tm); tm = setTimeout(() => { el.classList.remove('balade'); ecrire('pepite.pos', JSON.stringify(pos)); repos(); }, 5200); }
+  setInterval(() => { if (Date.now() - dernier > 12e3 && Math.random() < .4) promener(); }, 45e3);
   function ouvrirChat() {
     if (!window.PAGES || !montre) return; chat.showModal(); PAGES.Assistant(chat.querySelector('.ct'), montre); jouer('coucou'); chat.querySelector('.msgs').lastElementChild?.scrollIntoView({ block: 'end' });
   }
@@ -46,15 +82,21 @@
   chat.addEventListener('close', () => { chat.querySelector('.ct').innerHTML = ''; dernier = Date.now(); jouer('saute'); dispatchEvent(new Event('pepite-ferme')); });
 
   addEventListener('resize', () => placer());
-  addEventListener('pointerdown', () => { if (el.dataset.a === 'dort') jouer('surpris'); dernier = Date.now(); }, { passive: true });
-  setInterval(() => { if (document.hidden || calme.matches || Date.now() < fin + 400) return; if (etat || el.dataset.a === 'dort') return; if (Date.now() - dernier > 75e3 && ouvert && !chat.open) { repos(); return; } if (Math.random() < .5) jouer(HASARD[Math.random() * HASARD.length | 0]); }, 2600);
+  addEventListener('pointerdown', () => { dernier = Date.now(); }, { passive: true });
+  setInterval(() => { if (document.hidden || calme.matches || Date.now() < fin + 400) return; if (etat || prise) return; if (Math.random() < .6) jouer(HASARD[Math.random() * HASARD.length | 0]); }, 2600);
 
   window.PEPITE = {
-    jouer, dire,
+    jouer, dire, son, vibre, ouvrirChat,
+    sons: bruit, regler(oui) { ecrire('pepite.son', oui ? 'oui' : 'non'); if (oui) son('pop'); },
+    /* tenue : '', noel, halloween, fete, nuit, couronne ; antenne : penchée selon le marché */
+    contexte({ argent, reel, tenue, lunettes, antenne }) { for (const x of [el, petit]) { x.classList.toggle('argent', !!argent); x.classList.toggle('reel-on', !!reel); x.classList.toggle('lunettes', !!lunettes); x.dataset.t = tenue || ''; x.style.setProperty('--m', (antenne || 0) + 'deg'); } },
+    crypto(c, a = 'achat') { for (const t of document.querySelectorAll('.pep .sym')) { t.textContent = c; t.setAttribute('font-size', c.length > 4 ? 8 : 11); } jouer(a); },
+    jauge(p) { jauge.hidden = p == null || cache(); if (p != null) jauge.firstChild.style.left = Math.max(0, Math.min(100, p)) + '%'; },
+    ouvert: () => chat.open, fermer: () => chat.close(), occupe: () => Date.now() < fin, inactif: () => Date.now() - dernier,
     /* état qui dure (pense, cherche) ; vide : retour au calme */
     etat(a) { if (etat === (a || '')) return; etat = a || ''; if (Date.now() >= fin || etat) { clearTimeout(tm); fin = 0; repos(); } },
-    entrer(ctx) { montre = ctx; ouvert = true; dernier = Date.now(); jouer('coucou'); if (!lire('pepite.vu')) { ecrire('pepite.vu', '1'); setTimeout(() => dire('Moi, c’est Pépite. Touche-moi pour discuter !', 7000), 900); } },
+    entrer(ctx) { montre = ctx; ouvert = true; dernier = Date.now(); jouer('coucou'); },
     affiche: () => !cache(), afficher(oui) { ecrire('pepite', oui ? 'oui' : 'non'); el.hidden = !oui; mot.classList.remove('la'); if (oui) jouer('coucou'); },
   };
-  el.hidden = cache(); placer(); poser('respire'); if (!cache()) setTimeout(() => jouer('coucou'), 700);
+  el.hidden = cache(); placer(); poser('respire'); if (!cache()) jouer('tombe');
 })();
