@@ -99,7 +99,7 @@ public class Principale extends Activity {
         reessayer.setOnClickListener(v -> {
             reessayer.setVisibility(View.GONE);
             web.setVisibility(View.VISIBLE);
-            web.loadUrl(SITE);
+            web.loadUrl(frais());
         });
         FrameLayout f = new FrameLayout(this);
         f.addView(web);
@@ -119,12 +119,17 @@ public class Principale extends Activity {
         });
         web.setAlpha(0f);
         setContentView(f);
-        web.loadUrl(SITE);
+        web.loadUrl(frais());
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         JobScheduler js = getSystemService(JobScheduler.class);
         if (js.getPendingJob(1) == null)
             js.schedule(new JobInfo.Builder(1, new ComponentName(this, Veille.class))
                     .setPeriodic(15 * 60_000L).setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
+    }
+
+    /** Adresse toujours neuve : le téléphone ne ressort jamais une vieille page gardée en mémoire. */
+    static String frais() {
+        return SITE + "?" + System.currentTimeMillis() / 1000;
     }
 
     static boolean chezNous(Uri u) {

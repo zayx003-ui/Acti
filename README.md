@@ -18,4 +18,6 @@ Une commande n'est acceptée que chiffrée avec le mot de passe, une seule fois,
 ## Fichiers
 `strategie.py` règles · `backtest.py` test sur le passé · `compte.py` vie d'une position et courtiers · `prive.py` ordres signés · `revolutx.py` données publiques · `robot.py` un passage complet · `page.html` et `js/` la page (graphiques : Lightweight Charts de TradingView, licence Apache 2.0) · `android/` l'appli
 
+`js/jeux.js` : les mini-jeux (points sans valeur). IA rapide facultative : la page appelle Groq avec la clé de la personne, chiffrée sur son téléphone ; sinon `ia.py` répond depuis GitHub.
+
 Tests : `pip install cryptography && python -m unittest discover tests`

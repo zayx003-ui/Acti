@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 import backtest as B
+import ia
 import strategie as S
 from compte import PLAFOND, Compte, RevolutXReel, Virtuel, eu, neuf, pc, px
 from prive import ComptePrive
@@ -671,6 +672,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     for f in ("icone.png", "icone-512.png", "app.webmanifest"):
         shutil.copy(Path(__file__).with_name(f), site / f)
     shutil.copytree(Path(__file__).with_name("js"), site / "js", dirs_exist_ok=True)
+    (site / "js" / "regles.txt").write_text(ia.REGLES)  # les mêmes règles pour l'IA rapide
     publier = lambda c: (site / "donnees.json").write_text(json.dumps(c), encoding="utf-8")
     mdp = os.environ.get("ACTI_MDP", "") if mdp is None else mdp
     if len(mdp) < MINI:

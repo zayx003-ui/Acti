@@ -1,0 +1,2 @@
+<!doctype html><meta charset="utf-8"><title>essai</title><p id="r">…</p><script>
+(async()=>{const l=[];for(const[u,o]of[['models',{}],['chat/completions',{method:'POST',body:'{}'}]]){try{const r=await fetch('https://api.groq.com/openai/v1/'+u,{...o,headers:{Authorization:'Bearer essai-sans-cle',...(o.body?{'Content-Type':'application/json'}:{})}});l.push(u+' : '+r.status)}catch(e){l.push(u+' : '+e.message)}}document.getElementById('r').textContent='Fini. '+l.join(' ; ')})()</script>

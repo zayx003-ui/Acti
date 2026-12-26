@@ -8,7 +8,12 @@
 <g class="t t-halloween"><path d="M50 30Q72 20 96 34Q72 32 50 30Z" fill="#7a4fd0"/><path d="M61 28L82 2L86 30Q73 25 61 28Z" fill="#5a35a8"/><path d="M62 25Q74 21 86 27" fill="none" stroke="#f0892f" stroke-width="4"/></g>
 <g class="t t-fete"><path d="M62 28L80 0L88 31Q74 24 62 28Z" fill="#3f8fd6"/><path d="M69 17L84 20M65 24L87 27" stroke="#ffd980" stroke-width="3"/><circle cx="80" cy="0" r="4" fill="#ff6f77"/></g>
 <g class="t t-nuit"><path d="M56 29Q66 4 88 14Q104 22 101 40Q92 36 88 31Z" fill="#4c62a8"/><path d="M55 30Q72 21 90 32" fill="none" stroke="#dfe5f7" stroke-width="5" stroke-linecap="round"/><circle cx="101" cy="42" r="4.500" fill="#dfe5f7"/></g>
-<g class="t t-couronne"><path d="M60 27L58 9L68 17L76 5L83 18L93 12L89 31Q74 22 60 27Z" fill="#ffd24a" stroke="#a8741d" stroke-width="1.500" stroke-linejoin="round"/><circle cx="76" cy="20" r="2.500" fill="#e2434f"/></g>`;
+<g class="t t-couronne"><path d="M60 27L58 9L68 17L76 5L83 18L93 12L89 31Q74 22 60 27Z" fill="#ffd24a" stroke="#a8741d" stroke-width="1.500" stroke-linejoin="round"/><circle cx="76" cy="20" r="2.500" fill="#e2434f"/></g>
+<g class="t t-noeud"><path d="M60 82L44 75V91ZM60 82L76 75V91Z" fill="#c8323c" stroke="#7c1a22" stroke-width="1.500" stroke-linejoin="round"/><circle cx="60" cy="83" r="4" fill="#e2434f"/></g>
+<g class="t t-casquette"><path d="M34 32Q36 9 60 9T86 32Q60 24 34 32Z" fill="#2f6fc4"/><path d="M80 27Q104 25 108 35Q94 38 82 33Z" fill="#234f8f"/><circle cx="60" cy="9" r="3" fill="#234f8f"/></g>
+<g class="t t-casque"><path d="M25 52Q23 13 60 13T95 52" fill="none" stroke="#e8eaec" stroke-width="6" stroke-linecap="round"/><rect x="17" y="44" width="13" height="24" rx="6" fill="#7a4fd0"/><rect x="90" y="44" width="13" height="24" rx="6" fill="#7a4fd0"/></g>
+<g class="t t-chapeau"><path d="M43 26L40 -7Q60 -12 80 -7L77 26Z" fill="#26292d" stroke="#4a4f55" stroke-width="1.500"/><path d="M42 16Q60 21 78 16L77 25Q60 30 43 25Z" fill="#c8323c"/><path d="M31 27Q60 38 89 27" fill="none" stroke="#26292d" stroke-width="7" stroke-linecap="round"/></g>
+<g class="t t-aureole"><ellipse cx="60" cy="7" rx="25" ry="7" fill="none" stroke="#fff1b8" stroke-width="5"/></g>`;
   const LUNETTES = `<g class="t t-lunettes"><path d="M39 46h19q1 13-9 13t-10-13ZM62 46h19q1 13-9 13t-10-13Z" fill="#050505" stroke="#ffd980" stroke-width="1.600"/><path d="M57 48q3-2 6 0" fill="none" stroke="#ffd980" stroke-width="2"/><path d="M43 49l5 0M66 49l5 0" stroke="#fff" stroke-width="1.500" opacity=".7"/></g>`;
   const GILET = `<g class="t gilet"><path d="M31 82Q45 79 57 80L56 112Q42 111 33 102Z" fill="#e8622c"/><path d="M89 82Q75 79 63 80L64 112Q78 111 87 102Z" fill="#e8622c"/><path d="M31 92L56.500 93M89 92L63.500 93" stroke="#ffe9a8" stroke-width="4"/><text x="60" y="105" text-anchor="middle">RÉEL</text></g>`;
   /* Objets des petites occupations */
@@ -20,7 +25,7 @@
 <g class="o o-zen"><ellipse cx="60" cy="120" rx="34" ry="4" fill="#dcb25a" opacity=".45"/><circle cx="60" cy="70" r="56" fill="none" stroke="#dcb25a" stroke-width="1.500" opacity=".5"/></g>
 <g class="o o-crypto"><circle cx="98" cy="58" r="17" fill="#ffd24a" stroke="#a8741d" stroke-width="2"/><text class="sym" x="98" y="62.500" text-anchor="middle">BTC</text></g>`;
   const DESSIN = `<svg viewBox="0 0 120 130" aria-hidden="true"><ellipse class="ombre" cx="60" cy="123" rx="27" ry="3.500"/>
-<g class="tout">${I('piedg', 'pied g')}${I('piedd', 'pied d')}${I('antenne', 'antenne')}${I('corps', 'corps')}
+<g class="tout"><g class="t t-cape"><path d="M38 80Q60 74 82 80L104 116Q92 112 84 120Q72 113 60 121Q48 113 36 120Q28 112 16 116Z" fill="#b3262f"/></g>${I('piedg', 'pied g')}${I('piedd', 'pied d')}${I('antenne', 'antenne')}${I('corps', 'corps')}
 <g class="ecran"><g class="visage"><g class="suit"><g class="yeux">${OEIL(48.5, -.7)}${OEIL(71.5, .7)}</g>
 <path class="ravi" d="M43 55q5.500-8 11 0M66 55q5.500-8 11 0"/><path class="clos" d="M43 52.500q5.500 4 11 0M66 52.500q5.500 4 11 0"/><path class="clin" d="M66 53.500q5.500 3 11 0"/>
 <path class="b sourire" d="M55.500 66.500q5 3 9-.8"/><path class="b moue" d="M54 69q6-5 12 0"/><path class="b ouverte" d="M54 64.500h12q0 6.500-6 6.500t-6-6.500Z"/></g>${LUNETTES}</g></g>${TENUES}${GILET}
@@ -43,7 +48,7 @@
   const repos = () => poser(etat || 'respire');
   function jouer(a, ms = DUREES[a]) { clearTimeout(tm); poser('respire'); void el.offsetWidth; poser(a); fin = Date.now() + ms; tm = setTimeout(repos, ms); }
   function dire(t, ms = 5000) { if (cache()) return; mot.textContent = t; placerMot(); mot.classList.add('la'); clearTimeout(tMot); tMot = setTimeout(() => mot.classList.remove('la'), ms); }
-  const cache = () => lire('pepite') === 'non';
+  let masque = false; const cache = () => masque || lire('pepite') === 'non';
 
   /* Position : on le glisse où l'on veut, il se range contre le bord le plus proche. */
   let pos; try { pos = JSON.parse(lire('pepite.pos')); } catch { pos = null; } pos = pos && isFinite(pos.y) ? pos : { d: 1, y: 1 };
@@ -96,7 +101,8 @@
     /* état qui dure (pense, cherche) ; vide : retour au calme */
     etat(a) { if (etat === (a || '')) return; etat = a || ''; if (Date.now() >= fin || etat) { clearTimeout(tm); fin = 0; repos(); } },
     entrer(ctx) { montre = ctx; ouvert = true; dernier = Date.now(); jouer('coucou'); },
-    affiche: () => !cache(), afficher(oui) { ecrire('pepite', oui ? 'oui' : 'non'); el.hidden = !oui; mot.classList.remove('la'); if (oui) jouer('coucou'); },
+    masquer(oui) { masque = !!oui; el.hidden = cache(); mot.classList.remove('la'); },
+    affiche: () => lire('pepite') !== 'non', afficher(oui) { ecrire('pepite', oui ? 'oui' : 'non'); el.hidden = !oui; mot.classList.remove('la'); if (oui) jouer('coucou'); },
   };
   el.hidden = cache(); placer(); poser('respire'); if (!cache()) jouer('tombe');
 })();
