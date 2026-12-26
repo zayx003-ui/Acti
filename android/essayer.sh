@@ -6,6 +6,8 @@ adb shell pm grant fr.acti.bot android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell am start -W -n fr.acti.bot/.Principale
 sleep 25
+adb shell am start -W -a android.intent.action.VIEW -d "acti://ecran/Solde" -n fr.acti.bot/.Principale
+sleep 3
 adb exec-out screencap -p > android/sortie/ecran.png
 adb shell cmd jobscheduler run -f fr.acti.bot 1
 sleep 8

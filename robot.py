@@ -839,7 +839,14 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
             r.panne("Graphiques", err)
     publier({"d": b64(coffre.fermer(json.dumps(r.vue(), ensure_ascii=False).encode(), b"acti")), "tours": TOURS})
     iv, n = os.urandom(12), r.e["notif"]
-    (site / "notif.json").write_text(json.dumps({"t": r.now(), "d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(
+    reel = r.reel.e["actif"] or bool(r.reel.e["position"])
+    c = r.reel if reel else r.sim
+    jour0 = datetime.fromtimestamp(r.now() / 1000, ZoneInfo("Europe/Paris")).replace(hour=0, minute=0, second=0, microsecond=0)
+    petit = {"solde": (r.e["solde"] or {}).get("total"), "reel": reel, "actif": c.e["actif"], "valeur": c.valeur(),
+             "jour": r._du_jour(c, int(jour0.timestamp() * 1000)), "pos": (c.e["position"] or {}).get("paire", "").split("-")[0] or None}
+    iw = os.urandom(12)
+    widget = b64(iw + AESGCM(base64.b64decode(n["cle"])).encrypt(iw, json.dumps(petit).encode(), None))
+    (site / "notif.json").write_text(json.dumps({"t": r.now(), "w": widget, "d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(
         iv, json.dumps(n["liste"], ensure_ascii=False).encode(), None))}))
     return r
 

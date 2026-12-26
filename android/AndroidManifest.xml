@@ -19,7 +19,16 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/raccourcis"/>
         </activity>
+        <receiver android:name=".WidgetSolde" android:exported="false" android:label="@string/widget_solde">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_solde"/>
+        </receiver>
+        <receiver android:name=".WidgetPepite" android:exported="false" android:label="@string/widget_pepite">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pepite"/>
+        </receiver>
         <service android:name=".Veille" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
     </application>
 </manifest>

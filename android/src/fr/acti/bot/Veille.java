@@ -8,6 +8,15 @@ import android.app.job.JobParameters;
 import android.app.job.JobService;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.media.AudioAttributes;
+import android.net.Uri;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.util.Base64;
 
 import org.json.JSONArray;
@@ -64,8 +73,80 @@ public class Veille extends JobService {
         } catch (Exception e) { /* nouvel essai au prochain contrôle */ }
     }
 
-    private static String canal(String c) {
-        return "marche".equals(c) || "bilan".equals(c) ? c : "bot";
+    /** Un son et une vibration par sorte d'événement. Android fige un canal une fois créé, d'où le numéro. */
+    private void canal(NotificationManager nm, String id, String nom, int son, long[] vibre) {
+        NotificationChannel c = new NotificationChannel("s2_" + id, nom, NotificationManager.IMPORTANCE_DEFAULT);
+        c.setSound(Uri.parse("android.resource://" + getPackageName() + "/" + son), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        c.enableVibration(true);
+        c.setVibrationPattern(vibre);
+        nm.createNotificationChannel(c);
+    }
+
+    private void canaux(NotificationManager nm) {
+        for (String v : new String[]{"bot", "marche", "bilan"}) nm.deleteNotificationChannel(v);
+        canal(nm, "achat", "Achats", R.raw.achat, new long[]{0, 60, 60, 60});
+        canal(nm, "gain", "Ventes gagnantes", R.raw.gain, new long[]{0, 40, 50, 40, 50, 120});
+        canal(nm, "perte", "Ventes perdantes", R.raw.perte, new long[]{0, 450});
+        canal(nm, "alerte", "Alertes de prix", R.raw.alerte, new long[]{0, 90, 70, 90});
+        canal(nm, "bilan", "Bilans et infos", R.raw.bilan, new long[]{0, 50});
+        canal(nm, "urgent", "Urgences", R.raw.urgent, new long[]{0, 250, 120, 250, 120, 250});
+        NotificationChannel m = new NotificationChannel("s2_muet", "La nuit, sans bruit", NotificationManager.IMPORTANCE_LOW);
+        nm.createNotificationChannel(m);
+        nm.createNotificationChannel(new NotificationChannel("panne", "Le bot ne tourne plus", NotificationManager.IMPORTANCE_DEFAULT));
+    }
+
+    private static String choix(JSONObject m) {
+        if (m.optBoolean("urgent")) return "s2_urgent";
+        if (m.optBoolean("muet")) return "s2_muet";
+        String g = m.optString("genre");
+        return "achat".equals(g) || "gain".equals(g) || "perte".equals(g) || "alerte".equals(g) ? "s2_" + g : "s2_bilan";
+    }
+
+    /** Petite image : la courbe des 48 dernières heures, et le message en entier dessous. */
+    private Bitmap image(JSONArray c, String texte) throws Exception {
+        int L = 900, H = 450, bas = 250;
+        Bitmap b = Bitmap.createBitmap(L, H, Bitmap.Config.ARGB_8888);
+        Canvas x = new Canvas(b);
+        x.drawColor(Color.parseColor("#141618"));
+        double mi = Double.MAX_VALUE, ma = -Double.MAX_VALUE;
+        for (int i = 0; i < c.length(); i++) {
+            mi = Math.min(mi, c.getDouble(i));
+            ma = Math.max(ma, c.getDouble(i));
+        }
+        Path p = new Path();
+        float X = 0, Y = 0;
+        for (int i = 0; i < c.length(); i++) {
+            X = 36 + i * (L - 72f) / (c.length() - 1);
+            Y = (float) (bas - (c.getDouble(i) - mi) / Math.max(ma - mi, 1e-12) * (bas - 50));
+            if (i == 0) p.moveTo(X, Y);
+            else p.lineTo(X, Y);
+        }
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setStyle(Paint.Style.STROKE);
+        q.setStrokeWidth(8);
+        q.setStrokeJoin(Paint.Join.ROUND);
+        q.setColor(Color.parseColor(c.getDouble(c.length() - 1) >= c.getDouble(0) ? "#35c791" : "#ff6f77"));
+        x.drawPath(p, q);
+        q.setStyle(Paint.Style.FILL);
+        x.drawCircle(X, Y, 13, q);
+        TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        t.setColor(Color.parseColor("#f0efec"));
+        t.setTextSize(36);
+        x.translate(36, bas + 32);
+        StaticLayout.Builder.obtain(texte, 0, texte.length(), t, L - 72).setMaxLines(4).build().draw(x);
+        return b;
+    }
+
+    /** Données du widget, chiffrées avec la même clé que les notifications. */
+    private void widget(SharedPreferences pref, JSONObject page, String cle, long t) {
+        try {
+            byte[] d = Base64.decode(page.getString("w"), Base64.DEFAULT);
+            Cipher x = Cipher.getInstance("AES/GCM/NoPadding");
+            x.init(Cipher.DECRYPT_MODE, new SecretKeySpec(Base64.decode(cle, Base64.DEFAULT), "AES"), new GCMParameterSpec(128, d, 0, 12));
+            pref.edit().putString("widget", new String(x.doFinal(d, 12, d.length - 12), "UTF-8")).putLong("widget_t", t).apply();
+        } catch (Exception e) { /* page plus ancienne : rien à montrer */ }
+        WidgetSolde.dessiner(this);
     }
 
     /** Prévient une seule fois par panne quand aucun passage n'a eu lieu depuis 90 minutes. */
@@ -101,10 +182,8 @@ public class Veille extends JobService {
         long dernier = page.optLong("t", 0);
         reveiller(pref, dernier);
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("bot", "Achats, ventes et arrêts", NotificationManager.IMPORTANCE_DEFAULT));
-        nm.createNotificationChannel(new NotificationChannel("marche", "Prix et fortes variations", NotificationManager.IMPORTANCE_DEFAULT));
-        nm.createNotificationChannel(new NotificationChannel("bilan", "Bilans", NotificationManager.IMPORTANCE_DEFAULT));
-        nm.createNotificationChannel(new NotificationChannel("panne", "Le bot ne tourne plus", NotificationManager.IMPORTANCE_DEFAULT));
+        canaux(nm);
+        widget(pref, page, cle, dernier);
         PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
         endormi(pref, nm, ouvrir, dernier);
         byte[] d = Base64.decode(page.getString("d"), Base64.DEFAULT);
@@ -117,8 +196,16 @@ public class Veille extends JobService {
             int n = m.getInt("n");
             max = Math.max(max, n);
             if (vu < 0 || n <= vu) continue;  // au premier lancement, on ne rejoue pas le passé
-            nm.notify(n, new Notification.Builder(this, canal(m.optString("canal"))).setSmallIcon(R.drawable.notif).setContentTitle(m.getString("titre"))
-                    .setContentText(m.getString("texte")).setStyle(new Notification.BigTextStyle().bigText(m.getString("texte")))
+            String texte = m.getString("texte");
+            JSONArray c2 = m.optJSONArray("courbe");
+            Notification.Style style = new Notification.BigTextStyle().bigText(texte);
+            if (c2 != null && c2.length() > 4) {
+                try {
+                    style = new Notification.BigPictureStyle().bigPicture(image(c2, texte));
+                } catch (Exception e) { /* le texte suffit */ }
+            }
+            nm.notify(n, new Notification.Builder(this, choix(m)).setSmallIcon(R.drawable.notif).setContentTitle(m.getString("titre"))
+                    .setContentText(texte).setStyle(style)
                     .setWhen(m.getLong("t")).setShowWhen(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setContentIntent(ouvrir).setAutoCancel(true).build());
         }

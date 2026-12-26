@@ -22,11 +22,14 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -52,7 +55,10 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
+    static final int VERSION = 2;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
+    private ValueCallback<Uri[]> choixFichier;
+    private String ecran = "";
     private Button reessayer;
     private ImageView accueil;
     private ObjectAnimator respire;
@@ -69,6 +75,23 @@ public class Principale extends Activity {
         s.setAllowContentAccess(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         web.addJavascriptInterface(new Pont(), "Acti");
+        web.setWebChromeClient(new WebChromeClient() {  // image pour l'IA, ou sauvegarde à reprendre
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> retour, FileChooserParams p) {
+                if (choixFichier != null) choixFichier.onReceiveValue(null);
+                choixFichier = retour;
+                try {
+                    String[] a = p.getAcceptTypes();
+                    boolean image = a != null && a.length > 0 && a[0].startsWith("image");
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(image ? "image/*" : "*/*"), 8);
+                } catch (RuntimeException e) {
+                    choixFichier = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        lireEcran(getIntent());
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -119,7 +142,7 @@ public class Principale extends Activity {
         });
         web.setAlpha(0f);
         setContentView(f);
-        web.loadUrl(frais());
+        web.loadUrl(frais() + (ecran.isEmpty() ? "" : "#" + Uri.encode(ecran)));
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         JobScheduler js = getSystemService(JobScheduler.class);
         if (js.getPendingJob(1) == null)
@@ -130,6 +153,21 @@ public class Principale extends Activity {
     /** Adresse toujours neuve : le téléphone ne ressort jamais une vieille page gardée en mémoire. */
     static String frais() {
         return SITE + "?" + System.currentTimeMillis() / 1000;
+    }
+
+    /** Raccourci de l'icône : seuls ces écrans existent. */
+    private void lireEcran(Intent i) {
+        Uri u = i == null ? null : i.getData();
+        String e = u == null || !"acti".equals(u.getScheme()) ? "" : String.valueOf(u.getLastPathSegment());
+        ecran = e.matches("Solde|Marché|Assistant|Argent") ? e : "";
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        lireEcran(i);
+        if (!ecran.isEmpty()) dire("window.PAGE&&document.getElementById('app')&&!document.getElementById('app').hidden?PAGE.aller('" + ecran + "'):location.hash=encodeURIComponent('" + ecran + "')");
+        ecran = "";
     }
 
     static boolean chezNous(Uri u) {
@@ -241,6 +279,20 @@ public class Principale extends Activity {
         voix = new TextToSpeech(this, etat -> {
             if (etat != TextToSpeech.SUCCESS || voix == null) return;
             voix.setLanguage(Locale.FRANCE);
+            voix.setPitch(1.55f);  // la voix de Pépite : plus aiguë et un peu plus vive
+            voix.setSpeechRate(1.08f);
+            voix.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String id) { }
+
+                @Override
+                public void onDone(String id) {
+                    dire("window.voixFinie&&voixFinie()");
+                }
+
+                @Override
+                public void onError(String id) { }
+            });
             voix.speak(t, TextToSpeech.QUEUE_FLUSH, null, "pepite");
         });
     }
@@ -249,11 +301,40 @@ public class Principale extends Activity {
     @Override
     protected void onActivityResult(int code, int resultat, Intent d) {
         super.onActivityResult(code, resultat, d);
+        if (code == 8) {
+            if (choixFichier != null) choixFichier.onReceiveValue(resultat == RESULT_OK && d != null && d.getData() != null ? new Uri[]{d.getData()} : null);
+            choixFichier = null;
+            return;
+        }
         ArrayList<String> r = code == 7 && resultat == RESULT_OK && d != null ? d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
-        if (r != null && !r.isEmpty()) dire("window.micro&&micro(" + JSONObject.quote(r.get(0)) + ")");
+        if (code == 7) dire("window.micro&&micro(" + JSONObject.quote(r != null && !r.isEmpty() ? r.get(0) : "") + ")");
     }
 
     private class Pont {
+        @JavascriptInterface
+        public int version() {
+            return VERSION;
+        }
+
+        @JavascriptInterface
+        public void taire() {
+            runOnUiThread(() -> {
+                if (voix != null) voix.stop();
+            });
+        }
+
+        /** Montants cachés dans la page : cachés aussi sur le widget. */
+        @JavascriptInterface
+        public void discret(boolean oui) {
+            getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("discret", oui).apply();
+            WidgetSolde.dessiner(Principale.this);
+        }
+
+        @JavascriptInterface
+        public boolean enregistrerFichier(String nom, String texte) {
+            return nom != null && nom.matches("[a-z_]{1,40}\\.json") && texte != null && texte.length() < 3_000_000 && ecrire(nom, "application/json", texte);
+        }
+
         @JavascriptInterface
         public void parler(String t) {
             if (t != null && !t.isEmpty()) runOnUiThread(() -> lire(t.length() > 3000 ? t.substring(0, 3000) : t));
@@ -318,11 +399,15 @@ public class Principale extends Activity {
 
         @JavascriptInterface
         public boolean enregistrer(String nom, String texte) {
-            if (Build.VERSION.SDK_INT < 29 || nom == null || !nom.matches("[a-z_]{1,40}\\.csv")) return false;
+            return nom != null && nom.matches("[a-z_]{1,40}\\.csv") && ecrire(nom, "text/csv", texte);
+        }
+
+        private boolean ecrire(String nom, String type, String texte) {
+            if (Build.VERSION.SDK_INT < 29) return false;
             try {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Downloads.DISPLAY_NAME, nom);
-                v.put(MediaStore.Downloads.MIME_TYPE, "text/csv");
+                v.put(MediaStore.Downloads.MIME_TYPE, type);
                 Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 try (OutputStream o = getContentResolver().openOutputStream(u)) {
                     o.write(texte.getBytes(StandardCharsets.UTF_8));

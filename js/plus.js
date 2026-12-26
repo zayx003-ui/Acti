@@ -126,10 +126,13 @@ window.PLUS = (() => {
 
   document.addEventListener('click', e => {
     if (!S) return; const b = e.target.closest('button'), h = e.target.closest('[data-tourne]'); if (!b) { if (h && !e.target.closest('a')) retourner(h); return; } const d = b.dataset;
-    if ('grand' in d) agrandir(b); else if ('film' in d) film(); else if (d.b2) { per2 = d.b2; vue(1); } else if (d.forme) { forme = d.forme; met('forme', forme); vue(1); } else if ('pj' in d) { br.perte_jour = d.pj ? +d.pj : null; vue(1); } else if (d.silence) { if (S.silence !== (d.silence === 'oui')) envoyer('silence', { actif: d.silence === 'oui' }); } else if (d.retourne) { met('retourne', d.retourne); vue(1); } else if ('sauve' in d) sauver(); else if ('reprend' in d) reprendre();
+    if ('grand' in d) agrandir(b); else if ('film' in d) film(); else if (d.b2) { per2 = d.b2; vue(1); } else if (d.forme) { forme = d.forme; met('forme', forme); vue(1); } else if ('pj' in d) { br.perte_jour = d.pj ? +d.pj : null; vue(1); } else if (d.silence) { if (S.silence !== (d.silence === 'oui')) envoyer('silence', { actif: d.silence === 'oui' }); } else if (d.retourne) { met('retourne', d.retourne); vue(1); } else if ('lg' in d) { met('longueur', d.lg || null); vue(1); } else if ('sauve' in d) sauver(); else if ('reprend' in d) reprendre();
   });
   $('vue').addEventListener('input', e => { const t = e.target; if (t.id === 'rech') { cherche = t.value; filtrer(); } else if (t.id === 'ceur') { conv.eur = t.value; $('cres').innerHTML = calcul(); } });
   $('vue').addEventListener('change', e => { const t = e.target; if (t.id === 'tri') { tri = t.value; t.blur(); vue(1); } else if (t.id === 'cc') { conv.c = t.value; $('cres').innerHTML = calcul(); } });
+
+  window.NOMSC = nomC; window.avis = avis;
+  setInterval(() => { if (!S || document.hidden || !lireCleIA() || new Date().getHours() < 20 || PEPITE.inactif() < 2e4 || document.querySelector('dialog[open]')) return; if (!VIE.unJour('bilan-ia')) return; PAGES.bilanSoir(() => ({ S, mode })).then(ok => { if (ok) { PEPITE.jouer('journal'); VIE.dire('Ton bilan du soir est prêt. Touche-moi !', 9000); } }); }, 2e4);
 
   /* --- ouverture animée --- */
   function intro() { const a = lit('ouvre'); met('ouvre', Date.now()); const raccourci = decodeURIComponent(location.hash.slice(1)); if (ECR[raccourci]) { setTimeout(() => PAGE.aller(raccourci), 60); history.replaceState(null, '', location.pathname + location.search); } if (calme() || Date.now() - a < 6e4) return; const d = document.createElement('div'); d.id = 'intro'; d.innerHTML = `<span class="pep" data-a="intro">${document.querySelector('#pepite svg')?.outerHTML || ''}</span><b>ACTI</b><i></i>`; d.onclick = () => d.remove(); document.body.append(d); setTimeout(() => d.classList.add('part'), 1150); setTimeout(() => d.remove(), 1600); }
