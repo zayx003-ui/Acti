@@ -8,10 +8,12 @@ import base64
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +33,8 @@ from revolutx import BASE, ErreurAPI, RevolutX
 HEURE, JOUR = S.HEURE, S.JOUR
 UNIVERS = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LTC", "DOT"]
 TOURS, MINI = 600_000, 14
+NTFY = "https://ntfy.sh"
+PAGE = "https://zayx003-ui.github.io/Acti/"
 SIM_MAX = 100_000  # € virtuels
 FORT = 8  # % en 24 h : au-delà, on prévient
 PROFILS = {  # stop en x ATR, part du capital, perte totale %, trades/jour, score minimal
@@ -263,6 +267,50 @@ class Robot:
     def _c_alerte_off(self, c):
         self.e["alertes"] = [a for a in self.e.get("alertes", []) if a["id"] != c["alerte"]]
         return "Alerte retirée"
+
+    def _c_ntfy(self, c):
+        """Notifications par ntfy. Le nom du canal est secret : quiconque le connaît peut lire les messages."""
+        mode, n = c["mode"], self.e.get("ntfy") or {"mode": "off"}
+        if mode not in ("off", "discret", "complet"):
+            raise ValueError("Choix inconnu")
+        if mode != "off" and n["mode"] == "off":
+            n = {"sujet": "acti-" + secrets.token_hex(20), "vu": self.e["notif"]["n"]}
+        self.e["ntfy"] = {**n, "mode": mode, "erreur": None}
+        if mode == "off":
+            return "ntfy est éteint"
+        self.prevenir("ACTI est relié à ntfy", "Tes notifications arriveront ici.")
+        return "ntfy est allumé"
+
+    def _c_ntfy_essai(self, c):
+        self.prevenir("Essai", "Si tu lis ceci, ntfy marche.")
+        return "Essai envoyé"
+
+    def envoyer_ntfy(self, base=NTFY):
+        """Envoie les nouvelles notifications. Une panne ici ne doit jamais gêner le bot."""
+        n = self.e.get("ntfy")
+        if not n or not n.get("sujet"):
+            return
+        appel = lambda corps=None, chemin="": urllib.request.urlopen(urllib.request.Request(
+            base + "/" + chemin, data=json.dumps(corps).encode() if corps else None, headers={"User-Agent": "ACTI/2.0"}), timeout=10).close()
+        try:
+            if n["mode"] == "off":  # retire l'alerte « ne tourne plus » déjà programmée
+                appel(chemin=f"{n['sujet']}/veille/delete")
+                n["sujet"] = None
+                return
+            for m in [m for m in self.e["notif"]["liste"] if m["n"] > n["vu"]][-10:]:
+                texte = m["texte"]
+                if n["mode"] == "discret" and m.get("canal") != "marche":
+                    texte = re.sub(r"[+-]?\d[\d.,]* ?€", "••• €", texte)
+                appel({"topic": n["sujet"], "title": m["titre"], "message": texte, "click": PAGE})
+                n["vu"] = m["n"]
+            # Programmée dans 90 minutes, repoussée à chaque passage : elle ne part que si le bot s'arrête.
+            appel({"topic": n["sujet"], "title": "Le bot ne tourne plus", "message": "Aucun passage depuis une heure et demie.",
+                   "click": PAGE, "delay": "90min", "sequence_id": "veille", "priority": 4})
+            n["erreur"], n["t"] = None, self.now()
+        except urllib.error.HTTPError as err:
+            n["erreur"] = "ntfy est saturé, nouvel essai au prochain passage" if err.code == 429 else f"ntfy a refusé (code {err.code})"
+        except (OSError, ValueError):
+            n["erreur"] = "ntfy ne répond pas, nouvel essai au prochain passage"
 
     def _c_passage(self, c):
         return "Vérification faite"
@@ -584,7 +632,7 @@ class Robot:
                             "att": self.e.get("attentes", {}).get(p)} for p in self.infos],
                 "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
-                "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
+                "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
 
 # ------------------------------------------------------------------ programme
@@ -672,6 +720,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
                                         ("api-key", "clé API inconnue ou inactive")) if mot in m), "raison non précisée")
         forme = "64 caractères, normal" if re.fullmatch(r"[A-Za-z0-9]{64}", cle) else f"format inattendu, {len(cle)} caractères au lieu de 64"
         etat_cle += f", {indice}. Clé API : {forme}"
+    r.envoyer_ntfy(os.environ.get("ACTI_NTFY", NTFY))
     print(f"::notice::Clé Revolut X : {etat_cle}")
     enregistrer(r.e)
     if r.infos:

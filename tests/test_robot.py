@@ -411,6 +411,57 @@ class Commandes(Base):
             rempli = next((k for k, c in S.attentes(f, i) if all(z[2] for z in c)), None)
             self.assertEqual(S.decider(f, i, self.r.cfg())["strategie"], rempli)
 
+    def test_ntfy(self):
+        import http.server
+        import threading
+        recu, code = [], [200]
+
+        class F(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                recu.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(code[0])
+                self.end_headers()
+
+            def do_GET(self):
+                recu.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        f = http.server.ThreadingHTTPServer(("127.0.0.1", 0), F)
+        threading.Thread(target=f.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{f.server_port}"
+        dire = lambda n, t, **k: self.r.commander({"id": n, "t": self.x.now, "type": t, **k})
+        self.r.prevenir("Avant", "12.00 €")
+        self.r.envoyer_ntfy(url)
+        self.assertEqual(recu, [])  # éteint : rien ne sort
+        dire("1", "ntfy", mode="discret")
+        sujet = self.r.e["ntfy"]["sujet"]
+        self.assertRegex(sujet, r"^acti-[0-9a-f]{40}$")
+        self.r.prevenir("Réel : vente BTC", "+0.123 € net. Objectif atteint.")
+        self.r.prevenir("BTC : prix atteint", "50000 €", "marche")
+        self.r.envoyer_ntfy(url)
+        self.assertEqual([m["title"] for m in recu], ["ACTI est relié à ntfy", "Réel : vente BTC", "BTC : prix atteint", "Le bot ne tourne plus"])
+        self.assertEqual([recu[1]["message"], recu[2]["message"]], ["••• € net. Objectif atteint.", "50000 €"])
+        self.assertEqual((recu[-1]["delay"], recu[-1]["sequence_id"]), ("90min", "veille"))
+        code[0] = 429
+        self.r.prevenir("Essai", "x")
+        self.r.envoyer_ntfy(url)
+        self.assertIn("saturé", self.r.e["ntfy"]["erreur"])
+        code[0] = 200
+        recu.clear()
+        self.r.envoyer_ntfy(url)
+        self.assertEqual(recu[0]["title"], "Essai")  # rien de perdu, rien en double
+        self.assertEqual(len(recu), 2)
+        dire("2", "ntfy", mode="off")
+        recu.clear()
+        self.r.envoyer_ntfy(url)
+        self.r.envoyer_ntfy(url)
+        self.assertEqual(recu, [f"/{sujet}/veille/delete"])
+        f.shutdown()
+        f.server_close()
+
     def test_ancien_etat_accepte(self):
         self.r.e["but"] = {"montant": 3, "atteint": {"Simulation": 5}}
         for k in ("buts", "alertes", "soldes", "mouvements", "soir"):
