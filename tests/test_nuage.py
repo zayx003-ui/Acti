@@ -41,6 +41,7 @@ class Nuage(unittest.TestCase):
         self.assertTrue(self.aller())
         s = self.lu()
         self.assertEqual(s["capital"], 1000)
+        self.assertEqual((s["etape"], s["erreur"]), ("", ""))
         self.assertEqual(s["test"]["etat"], "fini", s["test"])
         self.assertTrue(all(x["d"] for x in s["marche"]))
         brut = self.etat.read_bytes() + (self.site / "donnees.json").read_bytes()

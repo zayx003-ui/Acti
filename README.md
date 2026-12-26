@@ -2,7 +2,7 @@
 
 Vrais prix publics de Revolut X, **argent virtuel**. Aucun ordre réel, aucune clé Revolut. Ce n'est pas un conseil en investissement.
 
-- **Voir le bot** : https://zayx003-ui.github.io/acti/ (mot de passe demandé)
+- **Voir le bot** : https://zayx003-ui.github.io/Acti/ (mot de passe demandé)
 - **Le commander** : onglet *Actions* > *Bot ACTI* > *Run workflow*, puis choisir `pause`, `reprendre`, `urgence`, `vendre` ou `test`. Seul le propriétaire du dépôt peut le faire.
 
 ## Sécurité

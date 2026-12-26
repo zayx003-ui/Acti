@@ -2,6 +2,8 @@ name: Bot ACTI (simulation)
 on:
   schedule:
     - cron: "3,18,33,48 * * * *"
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       action:

@@ -95,6 +95,7 @@ def principal(etat, site, action="passage", client=None, mdp=None, attendre=time
             m.pause()
         elif action == "urgence":
             m._mode("urgence", "demandé par toi")  # la vente part au premier battement
+        m.etape = ""
         try:
             passage(m, action, attendre)
             if action == "reprendre":
