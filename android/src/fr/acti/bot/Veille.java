@@ -43,6 +43,27 @@ public class Veille extends JobService {
         return true;
     }
 
+    /** GitHub oublie parfois ses rendez-vous : si le bot dort depuis 40 minutes, on le relance. */
+    private void reveiller(SharedPreferences pref, long dernier) {
+        String jeton = pref.getString("jeton", null);
+        long now = System.currentTimeMillis();
+        if (jeton == null || dernier == 0 || now - dernier < 40 * 60_000L || now - pref.getLong("reveil", 0) < 20 * 60_000L) return;
+        pref.edit().putLong("reveil", now).apply();
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(
+                    "https://api.github.com/repos/zayx003-ui/Acti/actions/workflows/bot.yml/dispatches").openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(15000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Authorization", "Bearer " + jeton);
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            c.getOutputStream().write("{\"ref\":\"main\"}".getBytes("UTF-8"));
+            c.getResponseCode();
+            c.disconnect();
+        } catch (Exception e) { /* nouvel essai au prochain contrôle */ }
+    }
+
     private void verifier() throws Exception {
         SharedPreferences pref = getSharedPreferences("acti", MODE_PRIVATE);
         String cle = pref.getString("cle", null);
@@ -59,7 +80,9 @@ public class Veille extends JobService {
         } finally {
             c.disconnect();
         }
-        byte[] d = Base64.decode(new JSONObject(new String(brut, "UTF-8")).getString("d"), Base64.DEFAULT);
+        JSONObject page = new JSONObject(new String(brut, "UTF-8"));
+        reveiller(pref, page.optLong("t", 0));
+        byte[] d = Base64.decode(page.getString("d"), Base64.DEFAULT);
         Cipher x = Cipher.getInstance("AES/GCM/NoPadding");
         x.init(Cipher.DECRYPT_MODE, new SecretKeySpec(Base64.decode(cle, Base64.DEFAULT), "AES"), new GCMParameterSpec(128, d, 0, 12));
         JSONArray l = new JSONArray(new String(x.doFinal(d, 12, d.length - 12), "UTF-8"));

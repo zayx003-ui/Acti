@@ -268,6 +268,26 @@ class Commandes(Base):
         self.r.commander({"id": "x", "t": self.x.now, "type": "__init__"})
         self.assertFalse(self.r.e["commandes"][-1]["ok"])
 
+    def test_mettre_en_route_et_arreter(self):
+        dire = lambda n, t: self.r.commander({"id": n, "t": self.x.now, "type": t})
+        dire("1", "sim_off")
+        self.signal()
+        self.assertIsNone(self.r.sim.e["position"])
+        dire("2", "sim_on")
+        self.x.now += H
+        self.r.lire_prix()
+        self.signal()
+        self.assertIsNotNone(self.r.sim.e["position"])
+        self.assertEqual(self.achats(), [])
+
+    def test_graphes(self):
+        g = self.r.graphes()
+        self.assertEqual(g["BTC"]["h"][-1][0], self.x.now // H * H - H)
+        self.assertGreater(len(g["BTC"]["h"]), 590)
+        n = len(self.x.recus)
+        self.assertEqual(self.r.graphes(lambda nom: g[nom])["BTC"], g["BTC"])
+        self.assertEqual(len(self.x.recus), n)
+
     def test_reglages_refuses(self):
         for n in ({"stop": 0}, {"somme": "2"}, {"somme": True}, {"cryptos": []}, {"stop": 5, "objectif": 4}, {"profil": "yolo"}):
             with self.assertRaises(ValueError):

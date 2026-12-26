@@ -54,6 +54,7 @@ jobs:
           REVX_PRIVEE: ${{ secrets.REVX_PRIVEE }}
           COMMANDE: ${{ inputs.commande }}
           ACTION: ${{ inputs.action }}
+          ACTI_PAGE: https://zayx003-ui.github.io/Acti/
         run: python robot.py travail/acti.enc site
       - name: Enregistrer l'état chiffré
         run: bash pousser_etat.sh travail/acti.enc

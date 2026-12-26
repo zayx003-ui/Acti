@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -207,6 +208,20 @@ class Robot:
         self._marquer(self.e["sim"], "Vente demandée par toi")
         return "Vente virtuelle demandée"
 
+    def _c_sim_on(self, c):
+        if self.sim.valeur() <= self.e["sim"]["somme"] * (1 - self.e["reglages"]["perte_totale"] / 100):
+            self._repartir(self.sim, self.e["reglages"]["somme"], True)
+        self.e["sim"].update(actif=True, raison="")
+        self.noter("Simulation mise en route")
+        return "La simulation est en route"
+
+    def _c_sim_off(self, c):
+        self.sim.arreter("arrêtée par toi")
+        return "Simulation arrêtée. Une position ouverte garde son stop."
+
+    def _c_passage(self, c):
+        return "Vérification faite"
+
     def _c_sim_repartir(self, c):
         self._repartir(self.sim, self.e["reglages"]["somme"], True)
         return "La simulation repart de zéro"
@@ -369,6 +384,25 @@ class Robot:
         except Exception as err:
             self.e["test"] = {"etat": "erreur", "t": self.now(), "texte": self.panne("Test", err)}
 
+    def graphes(self, ancien=lambda nom: None):
+        """Bougies 1 h, 4 h et 1 jour pour la page Graphiques. Données publiques, donc non chiffrées."""
+        now, sortie, jours = self.now(), {}, {}
+        cible = now - now % HEURE - HEURE
+        propre = lambda b: [[x[0], *(float(f"{v:.7g}") for v in x[1:])] for x in b]
+        for p in self.infos:
+            nom = p.split("-")[0]
+            g = ancien(nom)
+            try:
+                if not g or not g["h"] or g["h"][-1][0] != cible:
+                    g = {"h": propre(self.client.bougies(p, cible - 599 * HEURE, now)),
+                         "q": propre(self.client.bougies(p, (now // JOUR - 100) * JOUR, now, 240)),
+                         "j": propre(self.client.bougies(p, (now // JOUR - 365) * JOUR, now, 1440))}
+            except ErreurAPI as err:
+                self.panne("Graphiques", err)
+            if g:
+                sortie[nom], jours[nom] = g, g["j"][-120:]
+        return {**sortie, "jour": jours}
+
     def resumer(self):
         d = datetime.fromtimestamp(self.now() / 1000, ZoneInfo("Europe/Paris"))
         semaine = d.strftime("%G-%V")
@@ -418,6 +452,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     site.mkdir(parents=True, exist_ok=True)
     shutil.copy(Path(__file__).with_name("page.html"), site / "index.html")
     shutil.copy(Path(__file__).with_name("geist.woff2"), site / "geist.woff2")
+    shutil.copytree(Path(__file__).with_name("js"), site / "js", dirs_exist_ok=True)
     publier = lambda c: (site / "donnees.json").write_text(json.dumps(c), encoding="utf-8")
     mdp = os.environ.get("ACTI_MDP", "") if mdp is None else mdp
     if len(mdp) < MINI:
@@ -442,6 +477,14 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
         etat.write_bytes(coffre.fermer(json.dumps(e, ensure_ascii=False).encode(), b"acti"))
         if pousser:
             pousser()
+
+    def ancien_graphe(nom):
+        """Reprend les bougies déjà en ligne : inutile de les redemander à Revolut X."""
+        page = os.environ.get("ACTI_PAGE")
+        try:
+            return json.loads(urllib.request.urlopen(f"{page}bougies/{nom}.json?{time.time():.0f}", timeout=8).read()) if page else None
+        except Exception:
+            return None
 
     cle_ko = None
     if prive is None and os.environ.get("REVX_CLE") and os.environ.get("REVX_PRIVEE"):
@@ -470,9 +513,16 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
         r.probleme = r.panne("Passage", err)
         print("::warning::Passage incomplet, détail dans la page chiffrée")
     enregistrer(r.e)
+    if r.infos:
+        (site / "bougies").mkdir(exist_ok=True)
+        try:
+            for nom, g in r.graphes(ancien_graphe).items():
+                (site / "bougies" / f"{nom}.json").write_text(json.dumps(g, separators=(",", ":")))
+        except Exception as err:  # un graphique en moins ne doit jamais gêner le bot
+            r.panne("Graphiques", err)
     publier({"d": b64(coffre.fermer(json.dumps(r.vue(), ensure_ascii=False).encode(), b"acti")), "tours": TOURS})
     iv, n = os.urandom(12), r.e["notif"]
-    (site / "notif.json").write_text(json.dumps({"d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(
+    (site / "notif.json").write_text(json.dumps({"t": r.now(), "d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(
         iv, json.dumps(n["liste"], ensure_ascii=False).encode(), None))}))
     return r
 

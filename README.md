@@ -16,6 +16,6 @@ Prix et ordres **Revolut X** uniquement. Le mode réel est éteint par défaut, 
 Une commande n'est acceptée que chiffrée avec le mot de passe, une seule fois, pendant 30 minutes. Un achat est enregistré avant d'être envoyé, porte un identifiant unique et n'est jamais renvoyé à l'aveugle. Après chaque achat, un ordre stop + objectif est posé chez Revolut X puis relu ; s'il n'est pas confirmé, le bot revend.
 
 ## Fichiers
-`strategie.py` règles · `backtest.py` test sur le passé · `compte.py` vie d'une position et courtiers · `prive.py` ordres signés · `revolutx.py` données publiques · `robot.py` un passage complet · `page.html` la page · `android/` l'appli
+`strategie.py` règles · `backtest.py` test sur le passé · `compte.py` vie d'une position et courtiers · `prive.py` ordres signés · `revolutx.py` données publiques · `robot.py` un passage complet · `page.html` et `js/` la page (graphiques : Lightweight Charts de TradingView, licence Apache 2.0) · `android/` l'appli
 
 Tests : `pip install cryptography && python -m unittest discover tests`
