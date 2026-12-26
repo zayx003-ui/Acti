@@ -15,30 +15,57 @@ from pathlib import Path
 
 PORT = 8089
 AGE_MAX = 15 * 60_000
-REGLES = """Tu es l'assistant de l'application ACTI, le bot crypto d'un débutant. Tu réponds en français simple, en le tutoyant.
-Règles à suivre toujours :
-- Réponds en 2 à 5 phrases courtes. Pas de titre, pas de tableau.
-- Pour les chiffres, utilise uniquement les FAITS ci-dessous, sans les modifier. S'il manque une information, dis-le. N'invente jamais un prix, un gain, une date ou une actualité.
-- Tu ne peux rien faire dans l'application : ni acheter, ni vendre, ni changer un réglage. Si on te le demande, dis où aller dans l'application.
-- Ne promets jamais un gain, ne prédis jamais un prix et ne conseille jamais de miser plus. Si on te demande quoi acheter, explique ce que voit le bot et rappelle que la personne peut perdre son argent.
-- La simulation utilise de l'argent inventé ; le réel utilise de vrais euros. Ne les confonds jamais.
-- Explique les mots techniques avec une image simple.
-- Ne demande jamais de mot de passe ni de clé."""
+REGLES = """Tu es l'assistant de l'application ACTI. ACTI contient un bot qui achète et vend des cryptos tout seul sur Revolut X, avec des règles fixes. Tu parles à son propriétaire, un débutant, en français simple, en le tutoyant.
+
+Qui fait quoi :
+- LE BOT décide seul quand acheter et vendre. Quand on dit « tu » ou « il » à propos d'un achat, on parle du bot : réponds « le bot… ».
+- TOI, tu expliques seulement. Tu ne peux ni acheter, ni vendre, ni changer un réglage.
+- LA PERSONNE choisit la somme et les réglages. Il n'existe aucun bouton ni onglet pour acheter une crypto à la main.
+
+Comment répondre :
+- 2 à 4 phrases courtes, qui répondent d'abord à la question. Pas de titre ni de liste.
+- Chiffres et état : uniquement ceux des FAITS, recopiés tels quels. S'il manque l'information, dis « je n'ai pas cette information ». Tu n'as pas accès aux actualités.
+- Si une RÉPONSE DU BOT est donnée, elle est exacte : explique-la plus simplement, sans la contredire.
+- Ne prédis jamais un prix, ne promets jamais un gain, ne conseille jamais de miser plus. Mettre plus d'argent augmente aussi les pertes possibles.
+- Précise « en simulation » (argent inventé) ou « en réel » (vrais euros) dès que tu parles d'argent.
+- Pour un mot technique, donne une image simple et exacte. Stop : prix plus bas que l'achat où le bot vend pour limiter la perte. Objectif : prix plus haut où il vend pour encaisser le gain."""
+
+SECOURS = "Je n'ai pas de réponse sûre à ça. Essaie de poser la question autrement."
 
 
 def messages(d):
-    fil = [{"role": "system", "content": REGLES + "\n\nFAITS :\n" + str(d["faits"])[:7000]}]
+    fil = [{"role": "system", "content": REGLES + "\n\nFAITS :\n" + str(d["faits"])[:7000]
+            + ("\n\nRÉPONSE DU BOT :\n" + str(d["regle"])[:1200] if d.get("regle") else "")}]
     for m in d.get("fil", [])[-4:]:
         fil.append({"role": "user" if m.get("moi") else "assistant", "content": str(m.get("t", ""))[:600]})
     return [*fil, {"role": "user", "content": str(d["question"])[:500]}]
 
 
+def nombres(t):
+    """Nombres écrits dans un texte, sans espaces ni zéros inutiles : « 54 433,0 » et « 54433 » se valent."""
+    return {float(re.sub(r"[ \u00a0\u202f]", "", n).replace(",", ".")) for n in re.findall(r"\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?", t)}
+
+
+def suspects(texte, sources):
+    """Chiffres que l'IA n'a pas pu lire quelque part. Les petits entiers (« 2 façons ») sont tolérés."""
+    connus = nombres(sources)
+    return {n for n in nombres(texte) if n not in connus and not (n == int(n) and n <= 10)}
+
+
 def demander(d, port=PORT):
-    corps = {"messages": messages(d), "max_tokens": 320, "temperature": .3, "top_p": .9, "chat_template_kwargs": {"enable_thinking": False}}
-    q = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(corps).encode(), {"Content-Type": "application/json"})
-    with urllib.request.urlopen(q, timeout=240) as r:
-        t = json.load(r)["choices"][0]["message"]["content"]
-    return re.sub(r"<think>.*?</think>", "", t, flags=re.S).strip()
+    fil = messages(d)
+    sources = " ".join(m["content"] for m in fil if m["role"] != "assistant")
+    for temperature in (.2, 0):
+        corps = {"messages": fil, "max_tokens": 260, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False}}
+        q = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(corps).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(q, timeout=240) as r:
+            c = json.load(r)["choices"][0]
+        t = re.sub(r"<think>.*?</think>", "", c["message"]["content"], flags=re.S).strip()
+        if c.get("finish_reason") == "length":  # coupée : on garde les phrases entières
+            t = t[:max(t.rfind(x) for x in ".!?") + 1]
+        if t and not suspects(t, sources):
+            return t
+    return d.get("regle") or SECOURS
 
 
 def allumer(moteur, modele, port=PORT):

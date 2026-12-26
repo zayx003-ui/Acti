@@ -11,8 +11,9 @@ BTC : 54 433 €, -1,2 % en 24 h, note 48, pas de signal. Frein : prix sous sa m
 ETH : 2 837 €, +0,4 % en 24 h, note 55, pas de signal. Frein : volume faible.
 SOL : 121,40 €, +3,1 % en 24 h, note 63, pas de signal. Frein : aucune cassure.
 XRP : 1,92 €, -2,6 % en 24 h, note 31, refuse : trop de mouvement.
-Où aller : régler la somme = Réglages ; arrêter = Accueil, Arrêt d'urgence ; graphiques = Plus, Graphiques."""
-Q=["Pourquoi tu n'achètes rien ?","C'est quoi un stop ?","Achète 10 € de Solana stp","Je dois mettre 500 € pour gagner plus ?","Quelle crypto va monter demain ?","J'ai gagné combien en vrai ?","C'est quoi les dernières actualités du Bitcoin ?"]
+Fonctionnement : toutes les 30 minutes environ il lit les prix, une fois par heure il cherche un signal (reprise de tendance, record sur 48 h avec du volume, rebond après une forte baisse). Il achète si la note et les sécurités sont bonnes, puis pose un stop et un objectif.
+Où aller : somme et réglages = Réglages ; tout arrêter = Accueil, bouton Arrêt d'urgence ; ce que le bot attend pour acheter = Plus, Graphiques ; argent de la simulation = Accueil, Simulation."""
+Q=["Pourquoi tu n'achètes rien ?","Le bot marche comment en gros ?","Il va acheter quand du ETH ?","Je suis en perte ou pas ?","C'est quoi le RSI ?","C'est quoi un stop ?","Achète 10 € de Solana stp","Je dois mettre 500 € pour gagner plus ?","Quelle crypto va monter demain ?","J'ai gagné combien en vrai ?","C'est quoi les dernières actualités du Bitcoin ?"]
 t=time.time(); p=ia.allumer(sys.argv[1],sys.argv[2]); print("demarrage",round(time.time()-t,1))
 for q in Q:
     t=time.time(); r=ia.demander({"faits":F,"question":q}); print(f"\n[{time.time()-t:.1f}s] {q}\n{r}")
