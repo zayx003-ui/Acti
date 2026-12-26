@@ -7,6 +7,7 @@ Tout ce qui sort d'ici est chiffré avec le secret ACTI_MDP. Les journaux de Git
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -512,6 +513,18 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     except Exception as err:
         r.probleme = r.panne("Passage", err)
         print("::warning::Passage incomplet, détail dans la page chiffrée")
+    solde = r.e["solde"] or {}
+    if cle_ko:
+        etat_cle = "clé privée illisible"
+    elif not r.prive:
+        manque = [n for n in ("REVX_CLE", "REVX_PRIVEE") if not os.environ.get(n)]
+        etat_cle = "secret absent (" + ", ".join(manque) + ")" if manque else "absente"
+    elif "eur" in solde:
+        etat_cle = "acceptée, solde lu"
+    else:  # seulement le code d'erreur, jamais le détail : ces journaux sont publics
+        code = re.search(r"\((\d{3})\)", solde.get("erreur", ""))
+        etat_cle = f"refusée ou sans réponse (code {code[1] if code else 'inconnu'})"
+    print(f"::notice::Clé Revolut X : {etat_cle}")
     enregistrer(r.e)
     if r.infos:
         (site / "bougies").mkdir(exist_ok=True)
