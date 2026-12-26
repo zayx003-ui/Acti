@@ -377,7 +377,7 @@ class Compte:
                 return "Prix Revolut X trop éloigné du marché mondial"
         if t["ask"] > d["prix"] * (1 + 0.5 * d["indicateurs"]["atr_pct"] / 100):
             return "Le prix s'est déjà trop éloigné du signal"
-        budget = min(self.valeur(), PLAFOND) * self.r["part"] / 100
+        budget = (min(self.valeur(), PLAFOND) if self.c.reel else self.valeur()) * self.r["part"] / 100
         if self.c.reel:
             budget = min(budget, self.c.p.soldes().get(self.c.devise, {}).get("libre", 0))
         prix_max = _arrondi(t["ask"] * (1 + GLISSE_MAX), i["pas_prix"], ROUND_UP)

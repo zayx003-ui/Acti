@@ -31,6 +31,7 @@ from revolutx import BASE, ErreurAPI, RevolutX
 HEURE, JOUR = S.HEURE, S.JOUR
 UNIVERS = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LTC", "DOT"]
 TOURS, MINI = 600_000, 14
+SIM_MAX = 100_000  # € virtuels
 FORT = 8  # % en 24 h : au-delà, on prévient
 PROFILS = {  # stop en x ATR, part du capital, perte totale %, trades/jour, score minimal
     "prudent": {"stop_atr": 2.0, "part": 50, "perte_totale": 15, "trades_jour": 1, "score_min": 70},
@@ -82,6 +83,9 @@ class Robot:
             "test": {"etat": "vide"}, "notif": {"cle": b64(os.urandom(32)), "n": 0, "liste": []}, "semaine": "",
             "sim": {**neuf(DEPART["somme"], now), "actif": True}, "reel": neuf(DEPART["somme"], now),
             "solde": None, "taker": S.DEFAUT["frais"], "erreurs": {}}
+        if "but" in self.e:  # avant : un seul objectif pour les deux modes
+            but = self.e.pop("but")
+            self.e["buts"] = {k: {"montant": but["montant"], "t": but["atteint"].get(n)} for k, n in (("sim", "Simulation"), ("reel", "Réel"))} if but else {}
         self.prix, self.infos, self.series, self.probleme, self.dispo = {}, {}, {}, "", {}
         sauver = lambda: enregistrer(self.e)
         self.prive = prive
@@ -145,7 +149,8 @@ class Robot:
             if self.e["reel"]["position"] or self.e["reel"]["intention"]:
                 raise ValueError("Attends que la position réelle soit vendue pour changer la somme")
             self._repartir(self.reel, r["somme"], self.e["reel"]["actif"])
-            self._repartir(self.sim, r["somme"], True)
+            if not self.e.get("somme_sim"):
+                self._repartir(self.sim, r["somme"], self.e["sim"]["actif"])
         self.e["reglages"].update(r)
         self.noter("Réglages enregistrés")
         return "Réglages enregistrés"
@@ -186,8 +191,9 @@ class Robot:
         if not e["position"] and self.reel.valeur() <= somme * (1 - self.e["reglages"]["perte_totale"] / 100):
             self._repartir(self.reel, somme, False)
         if not [t for t in e["trades"] if t["partie"] == e["partie"]] and not e["position"]:
-            self._repartir(self.reel, somme, False)  # premier départ : la simulation repart en même temps
-            self._repartir(self.sim, somme, True)
+            self._repartir(self.reel, somme, False)  # premier départ : la simulation repart avec, sauf si elle a sa propre somme
+            if not self.e.get("somme_sim"):
+                self._repartir(self.sim, somme, True)
         e["actif"], e["raison"], e["expire"] = True, "", self.now() + 30 * JOUR
         self.noter("Mode RÉEL allumé pour 30 jours", "trade")
         self.prevenir("Réel allumé", f"{somme:g} € maximum, pendant 30 jours")
@@ -212,7 +218,7 @@ class Robot:
 
     def _c_sim_on(self, c):
         if self.sim.valeur() <= self.e["sim"]["somme"] * (1 - self.e["reglages"]["perte_totale"] / 100):
-            self._repartir(self.sim, self.e["reglages"]["somme"], True)
+            self._repartir(self.sim, self.somme_sim(), True)
         self.e["sim"].update(actif=True, raison="")
         self.noter("Simulation mise en route")
         return "La simulation est en route"
@@ -227,13 +233,16 @@ class Robot:
         return "Simulation vendue et arrêtée"
 
     def _c_objectif(self, c):
-        x, somme = c["montant"], self.e["reglages"]["somme"]
+        x, k, buts = c["montant"], c["mode"], self.e.setdefault("buts", {})
+        if k not in ("sim", "reel"):
+            raise ValueError("Mode inconnu")
+        somme = self.e[k]["somme"]
         if x is None:
-            self.e["but"] = None
+            buts.pop(k, None)
             return "Objectif retiré"
-        if isinstance(x, bool) or not isinstance(x, (int, float)) or not somme < x <= 1000:
-            raise ValueError(f"L'objectif doit être au-dessus de {somme:g} € et sous 1000 €")
-        self.e["but"] = {"montant": round(float(x), 2), "atteint": {}}
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not somme < x <= 100 * somme:
+            raise ValueError(f"L'objectif doit être au-dessus de {somme:g} € et sous {100 * somme:g} €")
+        buts[k] = {"montant": round(float(x), 2), "t": None}
         return "Objectif enregistré"
 
     def _c_alerte(self, c):
@@ -259,8 +268,22 @@ class Robot:
         return "Vérification faite"
 
     def _c_sim_repartir(self, c):
-        self._repartir(self.sim, self.e["reglages"]["somme"], True)
+        self._repartir(self.sim, self.somme_sim(), True)
         return "La simulation repart de zéro"
+
+    def somme_sim(self):
+        return self.e.get("somme_sim") or self.e["reglages"]["somme"]
+
+    def _c_sim_somme(self, c):
+        """Argent virtuel au choix, sans aucun effet sur le réel. Vide : même somme que le réel."""
+        x = c["montant"]
+        if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or not 1 <= x <= SIM_MAX):
+            raise ValueError(f"Simulation : entre 1 et {SIM_MAX} €")
+        self.e["somme_sim"] = None if x is None else round(float(x), 2)
+        self._repartir(self.sim, self.somme_sim(), True)
+        self.e.setdefault("buts", {}).pop("sim", None)
+        self.noter(f"Simulation : nouveau départ avec {self.somme_sim():.2f} €")
+        return "La simulation repart avec ta somme"
 
     def _c_test(self, c):
         self.e["test"] = {"etat": "demande"}
@@ -489,10 +512,10 @@ class Robot:
             if v is not None and abs(v) >= FORT and f"{p}{v > 0}" not in vus:
                 vus[f"{p}{v > 0}"] = now
                 self.prevenir(f"{p.split('-')[0]} {'monte' if v > 0 else 'baisse'} fort", f"{v:+.1f} % en 24 heures.", "marche")
-        but = e.get("but")
-        for c in (self.sim, self.reel):
-            if but and not but["atteint"].get(c.nom) and (c.e["actif"] or c.e["position"]) and c.valeur() >= but["montant"]:
-                but["atteint"][c.nom] = now
+        for k, c in (("sim", self.sim), ("reel", self.reel)):
+            but = e.get("buts", {}).get(k)
+            if but and not but["t"] and (c.e["actif"] or c.e["position"]) and c.valeur() >= but["montant"]:
+                but["t"] = now
                 self.prevenir(f"{c.nom} : objectif atteint", f"{c.valeur():.2f} € pour un objectif de {but['montant']:.2f} €.")
         d = datetime.fromtimestamp(now / 1000, ZoneInfo("Europe/Paris"))
         jour = d.strftime("%Y-%m-%d")
@@ -553,7 +576,7 @@ class Robot:
                             "h": self.e.get("courbes", {}).get(p)} for p in self.infos],
                 "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
-                "but": self.e.get("but"), "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
+                "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
 
 # ------------------------------------------------------------------ programme

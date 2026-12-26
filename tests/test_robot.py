@@ -359,8 +359,8 @@ class Commandes(Base):
         self.assertEqual(titres().count("BTC : prix atteint"), 1)
         self.assertTrue(dire("e", "alerte_off", alerte="b"))
         self.assertEqual(self.r.e["alertes"], [])
-        self.assertFalse(dire("f", "objectif", montant=1))
-        self.assertTrue(dire("g", "objectif", montant=3))
+        self.assertFalse(dire("f", "objectif", montant=1, mode="sim"))
+        self.assertTrue(dire("g", "objectif", montant=3, mode="sim"))
         self.r.sim.e["gagne"] = 1.5
         self.r.annoncer()
         self.r.annoncer()
@@ -380,13 +380,29 @@ class Commandes(Base):
         self.assertIsNone(self.r.sim.e["position"])
         self.assertFalse(self.r.sim.e["actif"])
 
+    def test_somme_de_simulation_libre(self):
+        dire = lambda n, t, **k: (self.r.commander({"id": n, "t": self.x.now, "type": t, **k}), self.r.e["commandes"][-1]["ok"])[1]
+        self.assertFalse(dire("a", "sim_somme", montant=1e9))
+        self.assertTrue(dire("b", "sim_somme", montant=1000))
+        self.assertEqual((self.r.sim.valeur(), self.r.reel.valeur(), self.r.e["reglages"]["somme"]), (1000, 2, 2))
+        self.allumer()  # allumer le réel ne touche plus la simulation
+        self.assertEqual(self.r.sim.valeur(), 1000)
+        self.signal()
+        self.assertGreater(self.r.sim.e["position"]["paye"], 500)  # au-delà du plafond du réel
+        self.assertLessEqual(self.r.reel.e["position"]["paye"], 2)
+        self.assertTrue(dire("c", "sim_repartir"))
+        self.assertEqual(self.r.sim.valeur(), 1000)
+        self.assertTrue(dire("d", "sim_somme", montant=None))
+        self.assertEqual(self.r.sim.valeur(), 2)
+
     def test_ancien_etat_accepte(self):
-        for k in ("but", "alertes", "soldes", "mouvements", "soir"):
+        self.r.e["but"] = {"montant": 3, "atteint": {"Simulation": 5}}
+        for k in ("buts", "alertes", "soldes", "mouvements", "soir"):
             self.r.e.pop(k, None)
         self.r = self.robot(json.loads(json.dumps(self.r.e)))
         self.r.passage()
         self.assertEqual(self.r.probleme, "")
-        self.assertEqual(json.loads(json.dumps(self.r.vue()))["but"], None)
+        self.assertEqual(json.loads(json.dumps(self.r.vue()))["buts"]["sim"], {"montant": 3, "t": 5})
 
     def test_simulation_seule_sans_cle(self):
         self.r = self.robot(prive=False)
