@@ -95,6 +95,7 @@ class RevolutX:
                 "indice": _nombre(t.get("index_price")),
                 "var24": _nombre(t.get("price_change_24h")),
                 "vol24": _nombre(t.get("quote_volume_24h")),
+                "haut24": _nombre(t.get("high_24h")), "bas24": _nombre(t.get("low_24h")),
             }
         return _nombre((r.get("metadata") or {}).get("timestamp")), sortie
 

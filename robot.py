@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
+import actus
 import backtest as B
 import ia
 import strategie as S
@@ -34,8 +35,11 @@ from revolutx import BASE, ErreurAPI, RevolutX
 HEURE, JOUR = S.HEURE, S.JOUR
 CLASSIQUES = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LTC", "DOT"]
 # Ajoutées le 26/12/2026 parmi les paires en euros les plus échangées de Revolut X. Surveillées, jamais achetées sans être cochées.
-UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "ALGO", "XLM", "BCH", "ONDO", "FET", "HBAR"]
+UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "ALGO", "XLM", "BCH", "ONDO", "FET", "HBAR",
+                        "TON", "DASH", "STX", "INJ", "ATOM", "UNI", "APT", "ARB", "POL", "RENDER", "TIA", "TRX", "VVV", "STRK"]
+TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
+APK = 2  # version de l'appli Android attendue par la page (voir Principale.VERSION)
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
@@ -47,7 +51,8 @@ PROFILS = {  # stop en x ATR, part du capital, perte totale %, trades/jour, scor
     "risque": {"stop_atr": 2.5, "part": 100, "perte_totale": 40, "trades_jour": 3, "score_min": 55},
 }
 BORNES = {"somme": (1, PLAFOND, "Somme"), "stop": (0.5, 15, "Stop-loss"), "objectif": (1, 50, "Objectif"),
-          "perte_totale": (5, 60, "Perte totale"), "trades_jour": (1, 10, "Trades par jour"), "part": (10, 100, "Part par trade")}
+          "perte_totale": (5, 60, "Perte totale"), "trades_jour": (1, 10, "Trades par jour"), "part": (10, 100, "Part par trade"),
+          "perte_jour": (1, 50, "Perte par jour")}
 DEPART = {"somme": 2, "stop": None, "objectif": None, "perte_totale": 25, "trades_jour": 2, "part": 75,
           "profil": "equilibre", "cryptos": list(CLASSIQUES)}
 
@@ -108,12 +113,23 @@ class Robot:
     def noter(self, texte, niveau="info"):
         self.e["journal"] = ([[self.now(), niveau, texte]] + self.e["journal"])[:300]
 
-    def prevenir(self, titre, texte, canal="bot", urgent=False):
+    def nuit(self):
+        """Vrai entre 22 h et 8 h si le silence est demandé : le message arrive, mais sans bruit."""
+        h = datetime.fromtimestamp(self.now() / 1000, ZoneInfo("Europe/Paris")).hour
+        return bool(self.e.get("silence")) and (h >= 22 or h < 8)
+
+    def prevenir(self, titre, texte, canal="bot", urgent=False, genre="info", paire=None):
         clair, cache = (lambda x: re.sub("[‹›]", "", x)), (lambda x: re.sub("‹.*?›", "•••", x))
         n = self.e["notif"]
         n["n"] += 1
         n["liste"] = (n["liste"] + [{"n": n["n"], "t": self.now(), "titre": clair(titre), "texte": clair(texte), "canal": canal, "urgent": urgent,
+                                    "genre": genre, "muet": self.nuit() and not urgent, "courbe": self._petite(paire),
                                     "discret": [cache(titre), cache(texte)]}])[-30:]
+
+    def _petite(self, paire):
+        """Prix des 48 dernières heures, pour dessiner la courbe dans la notification. Données publiques."""
+        c = [v for v in (self.e.get("courbes", {}).get(paire) or {}).get("c", [])[-48:] if v]
+        return c[::2] if len(c) > 10 else None
 
     def panne(self, ou, err):
         """Note une panne, une seule fois toutes les 6 h pour le même message."""
@@ -138,7 +154,7 @@ class Robot:
             if k not in n:
                 continue
             x = n[k]
-            if x is None and k in ("stop", "objectif"):
+            if x is None and k in ("stop", "objectif", "perte_jour"):
                 r[k] = None
                 continue
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not a <= x <= z:
@@ -183,7 +199,7 @@ class Robot:
             ok, texte = True, getattr(self, "_c_" + c["type"], self._inconnue)(c)
         except (ValueError, KeyError, TypeError, ErreurAPI) as err:
             ok, texte = False, str(err)
-        self.e["commandes"] = (self.e["commandes"] + [{"id": c["id"], "t": self.now(), "ok": ok, "texte": texte}])[-20:]
+        self.e["commandes"] = (self.e["commandes"] + [{"id": c["id"], "t": self.now(), "ok": ok, "texte": texte, "type": str(c["type"])[:20]}])[-80:]
 
     def _inconnue(self, c):
         raise ValueError("Commande inconnue")
@@ -264,7 +280,16 @@ class Robot:
         return "Objectif enregistré"
 
     def _c_alerte(self, c):
-        x, p, liste = c["prix"], c["paire"], self.e.setdefault("alertes", [])
+        x, p, liste, genre = c["prix"], c["paire"], self.e.setdefault("alertes", []), c.get("genre", "prix")
+        if genre in ("pct", "note"):  # variation sur 24 h, ou note du bot
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not (1 <= x <= (50 if genre == "pct" else 100)):
+                raise ValueError("Entre 1 et 50 %" if genre == "pct" else "Note entre 1 et 100")
+            if p not in [f"{u}-EUR" for u in UNIVERS]:
+                raise ValueError("Crypto inconnue")
+            if len(liste) >= 20:
+                raise ValueError("20 alertes au maximum")
+            liste.append({"id": c["id"], "paire": p, "prix": float(x), "sens": genre, "genre": genre, "t": self.now()})
+            return "Alerte enregistrée"
         if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 < x < 1e9:
             raise ValueError("Prix illisible")
         if p not in [f"{u}-EUR" for u in UNIVERS]:
@@ -281,6 +306,10 @@ class Robot:
     def _c_alerte_off(self, c):
         self.e["alertes"] = [a for a in self.e.get("alertes", []) if a["id"] != c["alerte"]]
         return "Alerte retirée"
+
+    def _c_silence(self, c):
+        self.e["silence"] = bool(c["actif"])
+        return "Silence de 22 h à 8 h activé, sauf urgence" if self.e["silence"] else "Silence la nuit coupé"
 
     def _c_ntfy(self, c):
         """Notifications par ntfy. Le nom du canal est secret : quiconque le connaît peut lire les messages."""
@@ -313,7 +342,7 @@ class Robot:
                 return
             for m in [m for m in self.e["notif"]["liste"] if m["n"] > n["vu"]][-10:]:
                 titre, texte = m.get("discret") or ["ACTI", "Ouvre l'appli pour voir."] if n["mode"] == "discret" else (m["titre"], m["texte"])
-                appel({"topic": n["sujet"], "title": titre, "message": texte, "click": PAGE, "priority": 4 if m.get("urgent") else 3})
+                appel({"topic": n["sujet"], "title": titre, "message": texte, "click": PAGE, "priority": 4 if m.get("urgent") else 1 if m.get("muet") else 3})
                 n["vu"] = m["n"]
             # Programmée dans 90 minutes, repoussée à chaque passage : elle ne part que si le bot s'arrête.
             appel({"topic": n["sujet"], "title": "😴 Le bot s'est endormi", "message": "Aucun passage depuis 1 h 30. Ouvre ACTI et touche « Vérifier maintenant ».",
@@ -409,7 +438,8 @@ class Robot:
         for d in sorted(choix, key=lambda d: -d["score"]):
             self._proposer(d)
         try:  # cryptos seulement surveillées : après les achats éventuels, et sans pouvoir gêner la suite
-            self._analyser_lot([p for p in self.infos if p not in choisies], cible, 1)
+            autres = [p for p in self.infos if p not in choisies]
+            self._analyser_lot([p for k, p in enumerate(autres) if p not in self.e["decisions"] or (cible // HEURE + k) % TOUR == 0], cible, 1)
         except Exception as err:
             self.panne("Cryptos surveillées", err)
         self.noter(f"Analyse : {len(self.infos)} cryptos, {len(choix)} signal(s) d'achat")
@@ -506,11 +536,25 @@ class Robot:
             self.tester()
         self.resumer()
         self.annoncer()
+        self.lire_actus()
         if self.prive and self.e["reel"]["position"] is None:
             try:
                 self.lire_solde()
             except ErreurAPI:
                 pass
+
+    def lire_actus(self):
+        """Une fois par heure. Une panne ici ne gêne jamais le bot."""
+        a = self.e.get("actus") or {"t": 0, "l": []}
+        if self.now() - a["t"] < 55 * 60_000 or not os.environ.get("ACTI_PAGE"):
+            return
+        try:
+            a["l"] = actus.chercher() or a["l"]
+            print(f"::notice::Actualités : {len(a['l'])} titres")
+        except Exception as err:
+            print(f"::notice::Actualités indisponibles ({type(err).__name__} {getattr(err, 'code', '')})")
+        a["t"] = self.now()
+        self.e["actus"] = a
 
     def courtier_sim_frais(self, taker):
         self.courtier_sim.f = taker / 100
@@ -552,8 +596,9 @@ class Robot:
         for p in self.infos:
             nom = p.split("-")[0]
             g = ancien(nom)
+            suivie = nom in self.e["reglages"]["cryptos"]
             try:
-                if not g or not g["h"] or g["h"][-1][0] != cible:
+                if not g or not g["h"] or g["h"][-1][0] < (cible if suivie else cible - (TOUR - 1) * HEURE):
                     g = {"h": propre(self.client.bougies(p, cible - 599 * HEURE, now)),
                          "q": propre(self.client.bougies(p, (now // JOUR - 100) * JOUR, now, 240)),
                          "j": propre(self.client.bougies(p, (now // JOUR - 365) * JOUR, now, 1440))}
@@ -592,9 +637,19 @@ class Robot:
         reste = []
         for a in e.get("alertes", []):
             bid = self.prix.get(a["paire"], {}).get("bid")
+            if a.get("genre") in ("pct", "note"):
+                nom, v = a["paire"].split("-")[0], self._var24(a["paire"])
+                note = (e["decisions"].get(a["paire"]) or {}).get("score")
+                if a["genre"] == "pct" and v is not None and abs(v) >= a["prix"]:
+                    self.prevenir(f"🎯 {nom} : {pc(v)} en 24 h", f"Tu voulais être prévenu à partir de {a['prix']:g} %. Il est à {px(bid) if bid else 'un prix inconnu'}.", "marche", genre="alerte", paire=a["paire"])
+                elif a["genre"] == "note" and note is not None and note >= a["prix"]:
+                    self.prevenir(f"🎯 {nom} : note {note} sur 100", "Une bonne note n'est pas une chance de gagner. Le bot décide seul.", "marche", genre="alerte", paire=a["paire"])
+                else:
+                    reste.append(a)
+                continue
             if bid and (bid >= a["prix"] if a["sens"] == "haut" else bid <= a["prix"]):
                 self.prevenir(f"🎯 {a['paire'].split('-')[0]} {'a dépassé' if a['sens'] == 'haut' else 'est passé sous'} {px(a['prix'])}",
-                              f"Il est à {px(bid)} en ce moment{self._sur24(a['paire'])}.", "marche")
+                              f"Il est à {px(bid)} en ce moment{self._sur24(a['paire'])}.", "marche", genre="alerte", paire=a["paire"])
             else:
                 reste.append(a)
         e["alertes"] = reste
@@ -606,12 +661,12 @@ class Robot:
             if v is not None and abs(v) >= FORT and f"{p}{v > 0}" not in vus:
                 vus[f"{p}{v > 0}"] = now
                 self.prevenir(f"{'🚀' if v > 0 else '📉'} {p.split('-')[0]} {'bondit' if v > 0 else 'chute'} de {pc(abs(v), False)} en 24 h",
-                              f"Il est à {px(self.prix[p]['bid'])}. Le bot {self._avis(p)}.", "marche")
+                              f"Il est à {px(self.prix[p]['bid'])}. Le bot {self._avis(p)}.", "marche", genre="alerte", paire=p)
         for k, c in (("sim", self.sim), ("reel", self.reel)):
             but = e.get("buts", {}).get(k)
             if but and not but["t"] and (c.e["actif"] or c.e["position"]) and c.valeur() >= but["montant"]:
                 but["t"] = now
-                self.prevenir(f"🏆 {c.nom} : objectif atteint !", f"Tu voulais {eu(but['montant'])}, tu es à {eu(c.valeur())}. Tu peux t'en fixer un nouveau.")
+                self.prevenir(f"🏆 {c.nom} : objectif atteint !", f"Tu voulais {eu(but['montant'])}, tu es à {eu(c.valeur())}. Tu peux t'en fixer un nouveau.", genre="gain")
         d = datetime.fromtimestamp(now / 1000, ZoneInfo("Europe/Paris"))
         jour = d.strftime("%Y-%m-%d")
         if d.hour >= 20 and e.get("soir") != jour:
@@ -670,7 +725,8 @@ class Robot:
                     "frais": sum(t["frais"] for t in tr) + (e["position"] or {}).get("frais", 0)}
         return {"now": now, "erreur": self.probleme, "sim": compte(self.sim), "reel": compte(self.reel),
                 "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
-                "profils": PROFILS, "bornes": BORNES, "classiques": CLASSIQUES, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
+                "profils": PROFILS, "bornes": BORNES, "classiques": CLASSIQUES, "silence": bool(self.e.get("silence")), "actus": (self.e.get("actus") or {}).get("l", []),
+                "apk": APK, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p),
                             "h": self.e.get("courbes", {}).get(p), "sig": self.e.get("signaux", {}).get(p),
                             "att": self.e.get("attentes", {}).get(p)} for p in self.infos],

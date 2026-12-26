@@ -344,6 +344,11 @@ class Compte:
             r.append("Une position est déjà ouverte")
         if sum(t["entree"] >= now - now % JOUR for t in tr) >= self.r["trades_jour"]:
             r.append("Nombre de trades du jour atteint")
+        limite = self.r.get("perte_jour")
+        if limite:
+            jour = sum(t["pnl"] for t in tr if t["sortie"] >= now - now % JOUR)
+            if jour <= -e["somme"] * limite / 100:
+                r.append("Limite de perte du jour atteinte")
         if tr and tr[-1]["pnl"] < 0:
             n = next((i for i, t in enumerate(reversed(tr)) if t["pnl"] >= 0), len(tr))
             if now - tr[-1]["sortie"] < (24 if n >= 4 else 6) * HEURE:
@@ -449,7 +454,7 @@ class Compte:
         if self._proteger(p, i):
             self.prevenir(f"🛒 {self.nom} : j'ai acheté {p['paire'].split('-')[0]}",
                           f"{eu(p['paye'])} misés à {px(p['entree_prix'])}. Je vends à {px(p['objectif'])} si ça monte ({pc(100 * n['objectif_rel'])}), "
-                          f"ou à {px(p['stop'])} si ça baisse ({pc(-100 * n['stop_rel'])}).")
+                          f"ou à {px(p['stop'])} si ça baisse ({pc(-100 * n['stop_rel'])}).", genre="achat", paire=p["paire"])
         self.enregistrer()
 
     def _proteger(self, p, i):
@@ -492,7 +497,8 @@ class Compte:
         h = (t["sortie"] - t["entree"]) / HEURE
         fin = {"Objectif atteint": "Objectif touché", "Stop-loss": "Le stop a coupé la perte" if t["pnl"] <= 0 else "Le stop a joué"}.get(v["motif"], v["motif"])
         self.prevenir(f"{'✅' if t['pnl'] > 0 else '🔻'} {self.nom} : {p['paire'].split('-')[0]} vendu, {'≈ ' if inconnu else ''}{pc(100 * t['pnl'] / t['paye'])}",
-                      f"{fin} après {fr(h, 0) + ' h' if h >= 1 else 'moins d’une heure'}. Résultat : {eu(t['pnl'], True)}, frais compris. Tu en es à {eu(self.valeur())}.")
+                      f"{fin} après {fr(h, 0) + ' h' if h >= 1 else 'moins d’une heure'}. Résultat : {eu(t['pnl'], True)}, frais compris. Tu en es à {eu(self.valeur())}.",
+                      genre="gain" if t["pnl"] > 0 else "perte", paire=p["paire"])
         if inconnu:
             self.arreter("une position a été vendue en dehors du bot")
         self.enregistrer()

@@ -187,6 +187,43 @@ class Reel(Base):
         self.assertFalse(self.r.reel.e["actif"])
         self.assertTrue(self.r.reel.e["trades"][-1]["estime"])
 
+    def test_nouvelles_alertes_silence_et_limite(self):
+        def dire(t, **k):
+            self.r.commander({"id": t + str(k), "t": self.x.now, "type": t, **k})
+            return self.r.e["commandes"][-1]["ok"]
+        self.r.passage()
+        self.assertTrue(dire("alerte", paire="BTC-EUR", prix=1, genre="pct"))
+        self.assertTrue(dire("alerte", paire="BTC-EUR", prix=100, genre="note"))
+        self.assertFalse(dire("alerte", paire="BTC-EUR", prix=80, genre="pct"))
+        self.r._var24 = lambda p: -3.2
+        avant = len(self.r.e["alertes"])
+        self.r.annoncer()
+        self.assertEqual(len(self.r.e["alertes"]), avant - 1)
+        n = self.r.e["notif"]["liste"][-1]
+        self.assertEqual(n["genre"], "alerte")
+        self.assertGreater(len(n["courbe"]), 10)
+        self.assertTrue(dire("silence", actif=True))
+        import unittest.mock as M
+        for heure, muet in ((3, True), (14, False), (23, True)):
+            with M.patch.object(robot, "datetime") as d:
+                d.fromtimestamp.return_value.hour = heure
+                self.assertEqual(self.r.nuit(), muet)
+        self.assertEqual(self.r.e["commandes"][-1]["type"], "silence")
+        self.assertTrue(dire("regler", reglages={"perte_jour": 5}))
+        e = self.r.sim.e
+        e["trades"].append({"partie": e["partie"], "entree": self.x.now - 9 * S.JOUR, "sortie": self.x.now, "pnl": -.5 * e["somme"], "frais": 0})
+        self.assertIn("Limite de perte du jour atteinte", self.r.sim.interdits(self.x.now))
+        self.assertTrue(dire("regler", reglages={"perte_jour": None}))
+        self.assertNotIn("Limite de perte du jour atteinte", self.r.sim.interdits(self.x.now))
+
+    def test_actus(self):
+        import actus
+        brut = ("<rss><channel><item><title>Bitcoin &amp; l&#039;or <b>x</b></title><link>https://cryptoast.fr/a-b/</link><pubDate>Sat, 26 Dec 2026 08:30:27 +0000</pubDate></item>"
+                "<item><title>Pub</title><link>https://cryptoast.fr/p/</link><pubDate>Sat, 26 Dec 2026 08:30:27 +0000</pubDate><category><![CDATA[Sponso]]></category></item>"
+                "<item><title>Piège</title><link>javascript:alert(1)</link><pubDate>Sat, 26 Dec 2026 08:30:27 +0000</pubDate></item></channel></rss>")
+        l = actus.lire(brut)
+        self.assertEqual([x["titre"] for x in l], ["Bitcoin & l'or x"])
+
     def test_crypto_surveillee_seulement(self):
         """Une crypto ajoutée est montrée, mais ni achetée, ni attendue, tant qu'elle n'est pas cochée."""
         self.assertNotIn("SUI", self.r.e["reglages"]["cryptos"])
