@@ -35,6 +35,7 @@ UNIVERS = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LT
 TOURS, MINI = 600_000, 14
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
+DUREE_REEL = 100  # jours avant extinction automatique du réel
 SIM_MAX = 100_000  # € virtuels
 FORT = 8  # % en 24 h : au-delà, on prévient
 PROFILS = {  # stop en x ATR, part du capital, perte totale %, trades/jour, score minimal
@@ -200,10 +201,18 @@ class Robot:
             self._repartir(self.reel, somme, False)  # premier départ : la simulation repart avec, sauf si elle a sa propre somme
             if not self.e.get("somme_sim"):
                 self._repartir(self.sim, somme, True)
-        e["actif"], e["raison"], e["expire"] = True, "", self.now() + 30 * JOUR
-        self.noter("Mode RÉEL allumé pour 30 jours", "trade")
-        self.prevenir("▶️ Réel : c'est parti pour 30 jours", f"Je joue avec {eu(somme)} au maximum. Tu peux tout arrêter quand tu veux.")
+        e["actif"], e["raison"], e["expire"] = True, "", self.now() + DUREE_REEL * JOUR
+        self.noter(f"Mode RÉEL allumé pour {DUREE_REEL} jours", "trade")
+        self.prevenir(f"▶️ Réel : c'est parti pour {DUREE_REEL} jours", f"Je joue avec {eu(somme)} au maximum. Tu peux tout arrêter quand tu veux.")
         return "Le mode réel est allumé"
+
+    def _c_reel_prolonger(self, c):
+        """Repousse l'extinction. N'allume jamais un réel éteint."""
+        if not self.e["reel"]["actif"]:
+            raise ValueError("Le réel est éteint : il n'y a rien à prolonger")
+        self.e["reel"]["expire"] = self.now() + DUREE_REEL * JOUR
+        self.noter(f"Mode RÉEL prolongé de {DUREE_REEL} jours", "trade")
+        return f"Le réel est prolongé de {DUREE_REEL} jours"
 
     def _c_reel_off(self, c):
         self.reel.arreter("éteint par toi")
@@ -649,7 +658,7 @@ class Robot:
                             "att": self.e.get("attentes", {}).get(p)} for p in self.infos],
                 "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
-                "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
+                "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "duree": DUREE_REEL, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
 
 # ------------------------------------------------------------------ programme

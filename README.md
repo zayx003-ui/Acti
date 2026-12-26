@@ -1,6 +1,6 @@
 # ACTI : bot crypto, simulation et réel
 
-Prix et ordres **Revolut X** uniquement. Le mode réel est éteint par défaut, plafonné à 50 € dans le code, et s'éteint tout seul après 30 jours. Aucun gain n'est garanti ; ce n'est pas un conseil en investissement.
+Prix et ordres **Revolut X** uniquement. Le mode réel est éteint par défaut, plafonné à 50 € dans le code, et s'éteint tout seul après 100 jours. Aucun gain n'est garanti ; ce n'est pas un conseil en investissement.
 
 - **Page** : https://zayx003-ui.github.io/Acti/ (mot de passe demandé)
 - **Appli Android** : https://github.com/zayx003-ui/Acti/releases/download/appli/ACTI.apk

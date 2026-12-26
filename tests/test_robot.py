@@ -217,8 +217,15 @@ class Reel(Base):
         self.signal()
         self.assertEqual(self.achats(), [])
 
-    def test_30_jours(self):
+    def test_extinction_et_prolongation(self):
+        prolonger = lambda n: (self.r.commander({"id": n, "t": self.x.now, "type": "reel_prolonger"}), self.r.e["commandes"][-1]["ok"])[1]
+        self.assertFalse(prolonger("p0"))  # n'allume jamais un réel éteint
+        self.assertFalse(self.r.reel.e["actif"])
         self.allumer()
+        self.assertEqual(self.r.reel.e["expire"], self.x.now + 100 * S.JOUR)
+        self.r.reel.e["expire"] = self.x.now + S.JOUR
+        self.assertTrue(prolonger("p1"))
+        self.assertEqual(self.r.reel.e["expire"], self.x.now + 100 * S.JOUR)
         self.r.reel.e["expire"] = self.x.now
         self.tour()
         self.assertFalse(self.r.reel.e["actif"])

@@ -352,7 +352,7 @@ class Compte:
         """À chaque passage : retrouver, protéger, vendre si besoin, contrôler la perte totale."""
         e = self.e
         if e["expire"] and now >= e["expire"]:
-            self.arreter("30 jours écoulés. Rallume-le si tu veux continuer.")
+            self.arreter("Durée maximale écoulée. Rallume-le si tu veux continuer.")
         if e["intention"]:
             self._reprendre(now, infos)
         p = e["position"]
