@@ -2,11 +2,12 @@
 .pep{display:block}.pep svg{display:block;width:100%!important;height:auto!important;overflow:visible}
 #pepite{position:fixed;z-index:8;width:68px;height:74px;min-height:0;padding:0;background:none;border-radius:20px;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab;transition:left .28s cubic-bezier(.2,.8,.2,1),top .28s cubic-bezier(.2,.8,.2,1)}
 #pepite.porte{transition:none;cursor:grabbing}#pepite:active:not(:disabled){transform:none}#pepite.gauche svg{transform:scaleX(-1)}
-.pep *{transform-box:fill-box}.pep .ombre{fill:#000;opacity:.28;transform-origin:center}.pep .corps{fill:#dcb25a;stroke:#dcb25a;stroke-width:9;stroke-linejoin:round}.pep .clair{fill:#f1d489;stroke:#f1d489;stroke-width:3;stroke-linejoin:round;opacity:.9}.pep .fonce{fill:#b98a35;stroke:#b98a35;stroke-width:4;stroke-linejoin:round;opacity:.75}
-.pep .pied ellipse{fill:#a87a2b}.pep .bras{fill:none;stroke:#c2933f;stroke-width:8;stroke-linecap:round}.pep .bras.g{transform-origin:100% 0}.pep .bras.d{transform-origin:0 0}.pep .pied{transform-origin:center}
-.pep .antenne{transform-origin:35% 100%}.pep .antenne path{fill:none;stroke:#c2933f;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.pep .antenne circle{fill:#f6e2ad}
-.pep .tout{transform-origin:50% 100%}.pep .yeux{fill:#17130a;transform-origin:center}.pep .reflet{fill:#fff}.pep .visage{transform-origin:center}
-.pep :is(.ravi,.clos,.b){fill:none;stroke:#17130a;stroke-width:3.4;stroke-linecap:round}.pep .ouverte{fill:#17130a;stroke:none;transform-origin:center}
+.pep *{transform-box:fill-box}.pep .ombre{fill:#000;opacity:.28;transform-origin:center}
+/* les morceaux partagent le même cadre : les pivots sont donc donnés dans le repère du dessin */
+.pep :is(.bras,.pied,.antenne){transform-box:view-box}.pep .bras.g{transform-origin:31px 78px}.pep .bras.d{transform-origin:89px 78px}.pep .pied{transform-origin:60px 112px}.pep .antenne{transform-origin:53px 27px}
+.pep .blanc{fill:#fff6de}.pep .i1{fill:#dc9b22}.pep .i2{fill:#120d05}.pep .cil{fill:none;stroke:#0a0805;stroke-width:0}.pep .iris{transform-origin:center}.pep .sourcils path{fill:none;stroke:#e9bd5c;stroke-width:3;stroke-linecap:round}.pep .sourcils{transform-origin:center}
+.pep .tout{transform-origin:50% 100%}.pep .yeux{transform-origin:center}.pep .reflet{fill:#fff}.pep .visage{transform-origin:center}
+.pep :is(.ravi,.clos,.b){fill:none;stroke:#ffe2a0;stroke-width:3;stroke-linecap:round}.pep .ouverte{fill:#fff6de;stroke:#ffe2a0;stroke-width:1.5;stroke-linejoin:round;transform-origin:center}
 .pep :is(.ravi,.clos,.moue,.ouverte,.larme,.loupe,.zzz,.bulles,.etoiles,.oh){opacity:0}
 .pep .larme{fill:#8fc7e8}.pep .loupe circle{fill:#ffffff30;stroke:var(--texte);stroke-width:4}.pep .loupe path{stroke:var(--texte);stroke-width:6;stroke-linecap:round}.pep .zzz path,.pep .oh{fill:none;stroke:var(--mode);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.pep .bulles circle,.pep .etoiles path{fill:var(--mode);transform-origin:center}
 /* 1 respire (toujours là) */
@@ -14,11 +15,11 @@
 /* 2 cligne */
 .pep[data-a=cligne] .yeux{animation:p-cligne .26s}@keyframes p-cligne{50%{transform:scaleY(.08)}}
 /* 3 regarde */
-.pep[data-a=regarde] .visage{animation:p-regarde 1.8s ease-in-out}@keyframes p-regarde{15%,35%{transform:translateX(-8px)}55%,80%{transform:translateX(8px)}}
+.pep[data-a=regarde] .visage{animation:p-regarde 1.8s ease-in-out}@keyframes p-regarde{15%,35%{transform:translateX(-6px)}55%,80%{transform:translateX(6px)}}
 /* 4 penche */
 .pep[data-a=penche] .tout{animation:p-penche 1.5s ease-in-out}@keyframes p-penche{25%,70%{transform:rotate(-13deg)}}
 /* 5 coucou */
-.pep[data-a=coucou] .bras.d{animation:p-coucou 1.7s ease-in-out}@keyframes p-coucou{15%{transform:rotate(-105deg)}30%{transform:rotate(-70deg)}45%{transform:rotate(-110deg)}60%{transform:rotate(-70deg)}80%{transform:rotate(-105deg)}}.pep[data-a=coucou] .ravi{opacity:1}.pep[data-a=coucou] .yeux{opacity:0}
+.pep[data-a=coucou] .bras.d{animation:p-coucou 1.7s ease-in-out}@keyframes p-coucou{15%{transform:rotate(-125deg)}30%{transform:rotate(-95deg)}45%{transform:rotate(-130deg)}60%{transform:rotate(-95deg)}80%{transform:rotate(-125deg)}}.pep[data-a=coucou] .ravi{opacity:1}.pep[data-a=coucou] .yeux{opacity:0}
 /* 6 saute */
 .pep[data-a=saute] .tout{animation:p-saute .75s cubic-bezier(.3,0,.3,1)}@keyframes p-saute{15%{transform:scale(1.1,.86)}45%{transform:translateY(-26px) scale(.96,1.06)}78%{transform:scale(1.1,.88)}}.pep[data-a=saute] .ombre{animation:p-ombre .75s}@keyframes p-ombre{45%{transform:scale(.6);opacity:.15}}
 /* 7 danse */
@@ -28,17 +29,17 @@
 /* 9 dort */
 .pep[data-a=dort] .tout{animation:p-dort 4s ease-in-out infinite}@keyframes p-dort{0%,100%{transform:rotate(4deg) scale(1.03,.94)}50%{transform:rotate(4deg) scale(1.06,.89)}}.pep[data-a=dort] :is(.yeux,.sourire){opacity:0}.pep[data-a=dort] .clos{opacity:1}.pep[data-a=dort] .zzz{opacity:1}.pep[data-a=dort] .zzz path{animation:p-zzz 3s ease-out infinite}.pep[data-a=dort] .zzz path+path{animation-delay:.9s}@keyframes p-zzz{0%{transform:translate(-6px,8px);opacity:0}40%{opacity:1}100%{transform:translate(5px,-10px);opacity:0}}
 /* 10 pense */
-.pep[data-a=pense] .visage{transform:translate(4px,-4px)}.pep[data-a=pense] .bulles{opacity:1}.pep[data-a=pense] .bulles circle{animation:p-bulle 1.5s ease-in-out infinite}.pep[data-a=pense] .bulles circle:nth-child(2){animation-delay:.2s}.pep[data-a=pense] .bulles circle:nth-child(3){animation-delay:.4s}@keyframes p-bulle{0%,100%{transform:scale(.4);opacity:.3}50%{transform:none;opacity:1}}.pep[data-a=pense] .bras.d{transform:rotate(-120deg)}
+.pep[data-a=pense] .visage{transform:translate(4px,-4px)}.pep[data-a=pense] .bulles{opacity:1}.pep[data-a=pense] .bulles circle{animation:p-bulle 1.5s ease-in-out infinite}.pep[data-a=pense] .bulles circle:nth-child(2){animation-delay:.2s}.pep[data-a=pense] .bulles circle:nth-child(3){animation-delay:.4s}@keyframes p-bulle{0%,100%{transform:scale(.4);opacity:.3}50%{transform:none;opacity:1}}.pep[data-a=pense] .bras.d{transform:rotate(-95deg)}.pep[data-a=pense] .iris{transform:translate(2px,-3px)}
 /* 11 parle */
 .pep[data-a=parle] .sourire{opacity:0}.pep[data-a=parle] .ouverte{opacity:1;animation:p-parle .32s ease-in-out 7}@keyframes p-parle{50%{transform:scale(.9,.3)}}
 /* 12 cherche */
-.pep[data-a=cherche] .loupe{opacity:1}.pep[data-a=cherche] .bras.d{transform:rotate(-18deg)}.pep[data-a=cherche] .tout{animation:p-cherche 1.8s ease-in-out infinite}@keyframes p-cherche{25%{transform:translateX(-5px) rotate(-7deg)}75%{transform:translateX(5px) rotate(7deg)}}.pep[data-a=cherche] .visage{animation:p-regarde 1.8s ease-in-out infinite}
+.pep[data-a=cherche] .loupe{opacity:1}.pep[data-a=cherche] .bras.d{transform:rotate(-45deg)}.pep[data-a=cherche] .tout{animation:p-cherche 1.8s ease-in-out infinite}@keyframes p-cherche{25%{transform:translateX(-5px) rotate(-7deg)}75%{transform:translateX(5px) rotate(7deg)}}.pep[data-a=cherche] .visage{animation:p-regarde 1.8s ease-in-out infinite}
 /* 13 gagne */
 .pep[data-a=gagne] .tout{animation:p-saute .8s cubic-bezier(.3,0,.3,1) 4}.pep[data-a=gagne] .bras.g{transform:rotate(100deg)}.pep[data-a=gagne] .bras.d{transform:rotate(-100deg)}.pep[data-a=gagne] :is(.ravi,.etoiles,.ouverte){opacity:1}.pep[data-a=gagne] :is(.yeux,.sourire){opacity:0}.pep[data-a=gagne] .etoiles path{animation:p-etoile .8s ease-in-out infinite}.pep[data-a=gagne] .etoiles path:nth-child(2){animation-delay:.25s}.pep[data-a=gagne] .etoiles path:nth-child(3){animation-delay:.5s}@keyframes p-etoile{0%,100%{transform:scale(.3) rotate(0)}50%{transform:scale(1.15) rotate(35deg)}}
 /* 14 triste */
-.pep[data-a=triste] .tout{animation:p-triste 3s ease-in-out}@keyframes p-triste{15%,85%{transform:scale(1.04,.93)}}.pep[data-a=triste] .antenne{animation:none;transform:rotate(48deg)}.pep[data-a=triste] .sourire{opacity:0}.pep[data-a=triste] .moue{opacity:1}.pep[data-a=triste] .larme{animation:p-larme 1.5s ease-in 2}@keyframes p-larme{0%{opacity:0}25%{opacity:1}100%{transform:translateY(22px);opacity:0}}
+.pep[data-a=triste] .tout{animation:p-triste 3s ease-in-out}@keyframes p-triste{15%,85%{transform:scale(1.04,.93)}}.pep[data-a=triste] .antenne{animation:none;transform:rotate(48deg)}.pep[data-a=triste] .sourire{opacity:0}.pep[data-a=triste] .moue{opacity:1}.pep[data-a=triste] .sourcils path:first-child{transform:rotate(-20deg);transform-origin:center}.pep[data-a=triste] .sourcils path+path{transform:rotate(20deg);transform-origin:center}.pep[data-a=triste] .larme{animation:p-larme 1.5s ease-in 2}@keyframes p-larme{0%{opacity:0}25%{opacity:1}100%{transform:translateY(22px);opacity:0}}
 /* 15 surpris */
-.pep[data-a=surpris] .tout{animation:p-surpris .9s cubic-bezier(.2,.8,.2,1)}@keyframes p-surpris{20%{transform:translateY(-10px) scale(.93,1.1)}45%{transform:none}}.pep[data-a=surpris] :is(.ouverte,.oh){opacity:1}.pep[data-a=surpris] .sourire{opacity:0}.pep[data-a=surpris] .yeux{transform:scale(1.15)}.pep[data-a=surpris] .bras.g{transform:rotate(60deg)}.pep[data-a=surpris] .bras.d{transform:rotate(-60deg)}
+.pep[data-a=surpris] .tout{animation:p-surpris .9s cubic-bezier(.2,.8,.2,1)}@keyframes p-surpris{20%{transform:translateY(-10px) scale(.93,1.1)}45%{transform:none}}.pep[data-a=surpris] :is(.ouverte,.oh){opacity:1}.pep[data-a=surpris] .sourire{opacity:0}.pep[data-a=surpris] .yeux{transform:scale(1.12)}.pep[data-a=surpris] .sourcils{transform:translateY(-4px)}.pep[data-a=surpris] .bras.g{transform:rotate(60deg)}.pep[data-a=surpris] .bras.d{transform:rotate(-60deg)}
 /* 16 marche */
 .pep[data-a=marche] .tout{animation:p-marche .35s ease-in-out 2}@keyframes p-marche{25%{transform:translateY(-4px) rotate(-6deg)}75%{transform:translateY(-4px) rotate(6deg)}}.pep[data-a=marche] .pied.g{animation:p-pas .35s 2}.pep[data-a=marche] .pied.d{animation:p-pas .35s .17s 2}@keyframes p-pas{50%{transform:translateY(-7px)}}
 /* bulle et chat */
@@ -48,3 +49,6 @@
 #pep-chat .ct{flex:1;min-height:0;display:flex;flex-direction:column}#pep-chat .ct>section{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:none;border:0;border-radius:0;padding:14px 16px}#pep-chat .msg{scroll-margin:12px}#pep-chat .ask{position:static;background:none;border-top:1px solid var(--trait);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
 @media(min-width:821px){#pep-chat{inset:auto 24px 24px auto;margin:0;width:420px;border-radius:20px}}
 @media(max-width:820px){main{padding-bottom:160px!important}}
+/* clin d'œil et sourcils : de petits gestes de charmeur */
+.pep[data-a=penche] .sourcils path:first-child{transform:translateY(-3px)}.pep[data-a=regarde] .iris{animation:p-iris 1.8s ease-in-out}@keyframes p-iris{15%,35%{transform:translateX(-2.500px)}55%,80%{transform:translateX(2.500px)}}
+.pep[data-a=charme] .yeux>:last-child{opacity:0}.pep[data-a=charme] .clin{opacity:1}.pep .clin{opacity:0;fill:none;stroke:#ffe2a0;stroke-width:3;stroke-linecap:round}.pep[data-a=charme] .sourcils path:first-child{transform:translateY(-3px)}.pep[data-a=charme] .tout{animation:p-penche 1.3s ease-in-out}

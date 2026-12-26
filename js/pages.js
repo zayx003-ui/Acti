@@ -154,7 +154,7 @@ function assistant(el, ctx) {
     const m = { ia: 1, attend: 1, t: '' }, avant = fil.filter(x => !x.attend && x.t !== q && x.t !== regle).slice(-4).map(x => ({ moi: !!x.moi, t: x.t })); fil.push(m); occupe = true; maj(); voir(); dispatchEvent(new CustomEvent('ia-pense', { detail: true }));
     try { m.t = await window.IA.demander({ question: q, regle, faits: faits(ctx()), fil: avant }); } catch (e) { m.t = e.message; }
     m.attend = 0; occupe = false; fil = fil.slice(-30); redessiner(); voir(); dispatchEvent(new CustomEvent('ia-pense', { detail: false })); };
-  el.innerHTML = `<section class="card"><p class="small mut">Pépite est une IA. Elle répond en une minute environ, peut se tromper, et ne peut ni acheter ni vendre.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input maxlength="400" aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
+  el.innerHTML = `<section class="card"><p class="small mut">Pépite est une IA. Il répond en une minute environ, peut se tromper, et ne peut ni acheter ni vendre.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input maxlength="400" aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
   const poser = q => { if (!(q = q.trim()) || occupe) return; fil.push({ moi: 1, t: q }); versIA(q, repondre(q, ctx())); };
   $('form', el).onsubmit = e => { e.preventDefault(); if (occupe) return; const i = $('input', el); poser(i.value); i.value = ''; }; el.onclick = e => { const b = e.target.closest('[data-q]'); if (b) poser(b.dataset.q); }; maj(); return {};
 }
