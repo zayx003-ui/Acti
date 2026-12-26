@@ -126,16 +126,37 @@ function repondre(q, { S, mode }) {
   if (/erreur|perte|perd/.test(t)) { const p = b.l.filter(x => x.pnl <= 0); return p.length ? `${p.length} trade(s) perdant(s) sur ${b.n}, pour ${eur(b.pertes)}.\n${bilan(p, 0).par(x => x.motif).map(x => `- ${x.key} : ${x.n} fois`).join('\n')}\nPire série : ${b.pire} perte(s) d’affilée.` : 'Aucune perte sur les trades terminés.'; }
   if (/argent|gagn|combien|r.sultat|performance|solde/.test(t)) return `Argent ${nom} : **${eur(c.valeur)}**, pour ${eur(c.somme)} au départ (${sEur(c.valeur - c.somme)}).\n${b.n} trade(s) terminé(s), ${b.g} gagnant(s), ${eur(c.frais)} de frais.${S.solde?.eur != null ? `\nDisponible sur Revolut X : ${eur(S.solde.eur)}.` : ''}`;
   for (const k in LEX) if (new RegExp(k).test(t)) return LEX[k];
-  return 'Je ne sais pas répondre à ça. Je connais ton argent, tes trades, chaque crypto suivie, les raisons de mes décisions et le vocabulaire de base (stop, RSI, MACD, spread, drawdown…).';
+  return null;
 }
-const QS = ['Pourquoi tu n’achètes pas ?', 'Quelle crypto est la mieux placée ?', 'Comment va le Bitcoin ?', 'Où en est mon argent ?', 'Quelle stratégie marche le mieux ?', 'Quelle différence entre simulation et réel ?', 'C’est quoi un stop-loss ?'];
-let fil = [];
+const QS = ['Pourquoi tu n’achètes pas ?', 'Quelle crypto est la mieux placée ?', 'Comment va le Bitcoin ?', 'Où en est mon argent ?', 'Quelle stratégie marche le mieux ?', 'Quelle différence entre simulation et réel ?', 'C’est quoi un stop-loss ?', 'Explique-moi le bot comme si j’avais 10 ans'];
+let fil = [], occupe = false, redessiner = () => {};
+/* Ce que l'IA a le droit de savoir. Aucune clé, aucun mot de passe : la page ne les donne jamais. */
+function faits({ S, mode }) {
+  const r = S.reglages, pct = v => v == null ? '?' : (v > 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + ' %', compte = (n, c) => `${n} : départ ${eur(c.somme)}, maintenant ${eur(c.valeur)}, écart ${sEur(c.valeur - c.somme)}. ${c.nb} trades finis, ${c.gagnants} gagnants. Frais payés ${eur(c.frais_tout)}. ${c.position ? `Position : ${sym(c.position.paire)} acheté ${price(c.position.entree_prix)} €, stop ${price(c.position.stop)} €, objectif ${price(c.position.objectif)} €.` : 'Aucune position.'}${c.attente.length ? ` Achats bloqués : ${c.attente.join(', ')}.` : ''}${c.trades.slice(0, 3).map(t => ` Trade récent : ${sym(t.paire)}, ${sEur(t.pnl)}, ${t.motif}.`).join('')}`;
+  return `Date : ${dt(Date.now())}. Dernier passage du bot : ${dt(S.now)}. Écran affiché : ${mode === 'reel' ? 'réel' : 'simulation'}.
+${compte('SIMULATION (argent inventé), ' + (S.sim.actif ? 'allumée' : 'arrêtée'), S.sim)}
+${S.reel.actif || S.reel.nb || S.reel.position ? compte('RÉEL (vrais euros), ' + (S.reel.actif ? 'allumé' : 'éteint'), S.reel) : 'RÉEL (vrais euros) : éteint, jamais utilisé.'}
+Solde Revolut X : ${S.solde?.total != null ? `${eur(S.solde.total)}, dont ${eur(S.solde.eur)} libres` : 'inconnu'}.
+Réglages : style ${{ prudent: 'Prudent', equilibre: 'Équilibré', risque: 'Risqué' }[r.profil] || r.profil}, somme en réel ${eur(r.somme)}, part par achat ${r.part} %, arrêt si perte totale de ${r.perte_totale} %, ${r.trades_jour} trades par jour au maximum.
+Limites : ${S.bornes.somme[1]} € maximum en réel, une seule crypto à la fois, vente après 4 jours au plus.
+CRYPTOS (prix, variation sur 24 h, note du bot sur 100, avis) :
+${bouge('j').map(x => `${sym(x.paire)} : ${price(x.bid)} €, ${pct(x.v)}, note ${x.d?.score ?? '?'}. ${pourquoi(x.d)}`).join('\n')}
+Fonctionnement : à chaque passage, il lit les prix ; une fois par heure, il cherche un signal (reprise de tendance, record sur 48 h avec du volume, ou rebond après une forte baisse). Il achète si la note et les sécurités sont bonnes, puis pose un stop et un objectif.
+Où aller : somme et réglages = Réglages ; tout arrêter = Accueil, bouton Arrêt d'urgence ; ce que le bot attend pour acheter = Plus, Graphiques ; argent de la simulation = Accueil, Simulation.`;
+}
 function assistant(el, ctx) {
-  const f = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map(l => l.startsWith('- ') ? `<li>${l.slice(2)}</li>` : `<p>${l}</p>`).join('').replace(/(<li>.*?<\/li>)+/g, x => `<ul>${x}</ul>`);
-  const maj = () => { $('.msgs', el).innerHTML = fil.map(m => `<div class="msg ${m.moi ? 'me' : ''}"><div class="md">${f(m.t)}</div></div>`).join('') || `<div class="sugg">${QS.map(q => `<button class="ghost" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`; };
-  el.innerHTML = `<section class="card"><p class="small mut">Réponses calculées à partir de tes vraies données, sans IA. Pour discuter avec une vraie IA, utilise l’assistant de ton <a target="_blank" rel="noopener" href="https://claude.ai/artifact/HuySbsmyBSwLUeyhpBcvpZ">Centre de trading</a>.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
-  const poser = q => { if (!(q = q.trim())) return; fil = [...fil, { moi: 1, t: q }, { t: repondre(q, ctx()) }].slice(-30); maj(); $('.msgs', el).lastElementChild.scrollIntoView({ block: 'nearest' }); };
-  $('form', el).onsubmit = e => { e.preventDefault(); const i = $('input', el); poser(i.value); i.value = ''; }; el.onclick = e => { const b = e.target.closest('[data-q]'); if (b) poser(b.dataset.q); }; maj(); return {};
+  const f = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').filter(l => l.trim()).map(l => /^[-*] /.test(l) ? `<li>${l.slice(2)}</li>` : `<p>${l}</p>`).join('').replace(/(<li>.*?<\/li>)+/g, x => `<ul>${x}</ul>`);
+  const maj = () => { if (!el.isConnected) return; $('.msgs', el).innerHTML = fil.map((m, i) => `<div class="msg ${m.moi ? 'me' : ''}">${m.moi ? '' : `<small class="qui">${m.ia ? 'IA' : 'Bot'}</small>`}<div class="md">${m.attend ? '<p class="pense">L’IA réfléchit, environ une minute<span></span></p>' : f(m.t)}</div>${m.q && !m.ia && !occupe ? `<button class="ghost" data-ia="${i}">Demander à l’IA</button>` : ''}</div>`).join('') || `<div class="sugg">${QS.map(q => `<button class="ghost" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`; $('form button', el).disabled = occupe; };
+  redessiner = maj;
+  const voir = () => document.querySelector('.ct .msgs')?.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  const versIA = async (q, regle) => {
+    if (!window.IA?.prete()) { fil.push({ t: 'Pour parler à l’IA, relie d’abord la page à GitHub : Réglages, étape 1.' }); maj(); return; }
+    const m = { ia: 1, attend: 1, t: '' }, avant = fil.filter(x => !x.attend && x.t !== q && x.t !== regle).slice(-4).map(x => ({ moi: !!x.moi, t: x.t })); fil.push(m); occupe = true; maj(); voir();
+    try { m.t = await window.IA.demander({ question: q, regle, faits: faits(ctx()), fil: avant }); } catch (e) { m.t = e.message; }
+    m.attend = 0; occupe = false; fil = fil.slice(-30); redessiner(); voir(); };
+  el.innerHTML = `<section class="card"><p class="small mut">Le bot répond tout de suite. L’IA prend environ une minute et peut se tromper. Elle ne peut ni acheter ni vendre.</p><div class="msgs" aria-live="polite"></div></section><form class="ask"><input maxlength="400" aria-label="Ta question" placeholder="Pose ta question"><button class="primary icon" aria-label="Envoyer">${ic('send')}</button></form>`;
+  const poser = q => { if (!(q = q.trim()) || occupe) return; fil.push({ moi: 1, t: q }); const r = repondre(q, ctx()); if (r) { fil.push({ t: r, q }); maj(); voir(); } else versIA(q); };
+  $('form', el).onsubmit = e => { e.preventDefault(); if (occupe) return; const i = $('input', el); poser(i.value); i.value = ''; }; el.onclick = e => { const b = e.target.closest('[data-q],[data-ia]'); if (!b) return; if (b.dataset.q) poser(b.dataset.q); else { const m = fil[b.dataset.ia]; b.remove(); versIA(m.q, m.t); m.q = null; } }; maj(); return {};
 }
 window.PAGES = { Graphiques: graphiques, Statistiques: statistiques, Risque: risque, Jour: jour, Assistant: assistant, ouvrir(c) { choisi = c; } };
 dispatchEvent(new Event('pages'));

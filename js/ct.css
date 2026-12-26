@@ -240,3 +240,6 @@
 @media(prefers-reduced-motion:reduce){.ct *,.ct *::before,.ct *::after{animation:none!important;transition:none!important}}
 
 .ct #g-s .dr{padding:10px 0;border-top:1px solid var(--line);gap:12px}.ct #g-s .dr:first-of-type{border:0}.ct #g-w h3{margin:14px 0 6px;color:var(--ink)}.ct #g-w h3:first-child{margin-top:0}
+
+.ct .qui{display:block;font-weight:600;color:var(--accent);margin-bottom:2px}.ct .msg>button{margin-top:8px}.ct .pense span::after{content:'…';animation:pense 1.2s steps(4) infinite;display:inline-block;overflow:hidden;vertical-align:bottom;width:0}@keyframes pense{to{width:1.2em}}
+.ct .msg{scroll-margin:90px 0 170px}.ct .ask .primary{background:var(--accent);color:var(--on)}

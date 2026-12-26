@@ -1,0 +1,64 @@
+name: IA de l'assistant
+# Une question chiffrée entre, une réponse chiffrée sort. L'IA tourne ici, sans service extérieur et sans les clés Revolut X.
+on:
+  workflow_dispatch:
+    inputs:
+      question:
+        description: Question chiffrée envoyée par la page (laisser vide pour un essai avec de fausses données)
+        required: false
+        default: ""
+permissions:
+  contents: write
+concurrency:
+  group: ia
+  cancel-in-progress: false
+env:
+  MOTEUR: b13723
+  MOTEUR_SHA: 4a2064cac615891310966cfe621f3c6a81b22a37536c92b88ea513dd6e9bf54b
+  MODELE: https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf
+  MODELE_SHA: 85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87
+jobs:
+  ia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Télécharger le moteur et l'IA
+        run: |
+          mkdir -p "$RUNNER_TEMP/m" "$RUNNER_TEMP/ia"
+          cd "$RUNNER_TEMP/m"
+          curl -fsSL --retry 3 "$MODELE" -o modele.gguf &
+          curl -fsSL --retry 3 "https://github.com/ggml-org/llama.cpp/releases/download/$MOTEUR/llama-$MOTEUR-bin-ubuntu-x64.tar.gz" -o moteur.tgz
+          echo "$MOTEUR_SHA  moteur.tgz" | sha256sum -c --quiet
+          tar xzf moteur.tgz
+          pip install -q --disable-pip-version-check cryptography==50.0.1
+          wait %1
+          echo "$MODELE_SHA  modele.gguf" | sha256sum -c --quiet
+      - name: Ouvrir la question
+        if: inputs.question != ''
+        env:
+          ACTI_MDP: ${{ secrets.ACTI_MDP }}
+          QUESTION: ${{ inputs.question }}
+        run: python3 ia.py ouvrir "$RUNNER_TEMP/ia"
+      - name: Essai avec de fausses données
+        if: inputs.question == ''
+        run: python3 essai_ia.py "$RUNNER_TEMP/m/llama-$MOTEUR/llama-server" "$RUNNER_TEMP/m/modele.gguf" && mkdir -p "$RUNNER_TEMP/ia/sortie" && echo essai > "$RUNNER_TEMP/ia/sortie/essai.txt"
+      - name: Répondre
+        if: inputs.question != ''
+        run: python3 ia.py penser "$RUNNER_TEMP/ia" "$RUNNER_TEMP/m/llama-$MOTEUR/llama-server" "$RUNNER_TEMP/m/modele.gguf"
+      - name: Fermer la réponse
+        if: inputs.question != ''
+        env:
+          ACTI_MDP: ${{ secrets.ACTI_MDP }}
+        run: python3 ia.py fermer "$RUNNER_TEMP/ia"
+      - name: Déposer la réponse chiffrée
+        env:
+          JETON: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/ia/sortie"
+          git init -q -b ia
+          git add .
+          git -c user.name=acti -c user.email=acti@users.noreply.github.com commit -q -m "Réponse chiffrée"
+          git push -q --force "https://x-access-token:$JETON@github.com/$GITHUB_REPOSITORY.git" ia

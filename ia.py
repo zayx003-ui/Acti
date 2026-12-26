@@ -1,0 +1,127 @@
+"""Petite IA de l'assistant. Elle tourne dans la machine GitHub, sans aucun service extérieur.
+
+Elle ne fait que répondre à une question : elle n'a ni les clés Revolut X, ni accès aux commandes, ni à l'état du bot.
+La question et la réponse circulent chiffrées ; rien n'est écrit dans les journaux.
+"""
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+PORT = 8089
+AGE_MAX = 15 * 60_000
+REGLES = """Tu es l'assistant de l'application ACTI. ACTI contient un bot qui achète et vend des cryptos tout seul sur Revolut X, avec des règles fixes. Tu parles à son propriétaire, un débutant, en français simple, en le tutoyant.
+
+Qui fait quoi :
+- LE BOT décide seul quand acheter et vendre. Quand on dit « tu » ou « il » à propos d'un achat, on parle du bot : réponds « le bot… ».
+- TOI, tu expliques seulement. Tu ne peux ni acheter, ni vendre, ni changer un réglage.
+- LA PERSONNE choisit la somme et les réglages. Il n'existe aucun bouton ni onglet pour acheter une crypto à la main.
+
+Comment répondre :
+- 2 à 4 phrases courtes, qui répondent d'abord à la question. Pas de titre ni de liste.
+- Chiffres et état : uniquement ceux des FAITS, recopiés tels quels. S'il manque l'information, dis « je n'ai pas cette information ». Tu n'as pas accès aux actualités.
+- Si une RÉPONSE DU BOT est donnée, elle est exacte : explique-la plus simplement, sans la contredire.
+- Ne prédis jamais un prix, ne promets jamais un gain, ne conseille jamais de miser plus. Si on parle de miser plus, dis clairement que ce n'est pas une bonne idée : plus d'argent, c'est aussi plus de pertes possibles, et rien ne prouve que le bot gagne.
+- Précise « en simulation » (argent inventé) ou « en réel » (vrais euros) dès que tu parles d'argent.
+- Pour un mot technique, donne une image simple et exacte. Stop : prix plus bas que l'achat où le bot vend pour limiter la perte. Objectif : prix plus haut où il vend pour encaisser le gain."""
+
+SECOURS = "Je n'ai pas de réponse sûre à ça. Essaie de poser la question autrement."
+
+
+def messages(d):
+    fil = [{"role": "system", "content": REGLES + "\n\nFAITS :\n" + str(d["faits"])[:7000]
+            + ("\n\nRÉPONSE DU BOT :\n" + str(d["regle"])[:1200] if d.get("regle") else "")}]
+    for m in d.get("fil", [])[-4:]:
+        fil.append({"role": "user" if m.get("moi") else "assistant", "content": str(m.get("t", ""))[:600]})
+    return [*fil, {"role": "user", "content": str(d["question"])[:500]}]
+
+
+def nombres(t):
+    """Nombres écrits dans un texte, sans espaces ni zéros inutiles : « 54 433,0 » et « 54433 » se valent."""
+    return {float(re.sub(r"[ \u00a0\u202f]", "", n).replace(",", ".")) for n in re.findall(r"\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?", t)}
+
+
+def suspects(texte, sources):
+    """Chiffres que l'IA n'a pas pu lire quelque part. Les petits entiers (« 2 façons ») sont tolérés."""
+    connus = nombres(sources)
+    return {n for n in nombres(texte) if n not in connus and not (n == int(n) and n <= 10)}
+
+
+def demander(d, port=PORT):
+    fil = messages(d)
+    sources = " ".join(m["content"] for m in fil if m["role"] != "assistant")
+    for temperature in (.2, 0):
+        corps = {"messages": fil, "max_tokens": 260, "temperature": temperature, "chat_template_kwargs": {"enable_thinking": False}}
+        q = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(corps).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(q, timeout=240) as r:
+            c = json.load(r)["choices"][0]
+        t = re.sub(r"<think>.*?</think>", "", c["message"]["content"], flags=re.S).strip()
+        if c.get("finish_reason") == "length":  # coupée : on garde les phrases entières
+            t = t[:max(t.rfind(x) for x in ".!?") + 1]
+        if t and not suspects(t, sources):
+            return t
+    return d.get("regle") or SECOURS
+
+
+def allumer(moteur, modele, port=PORT):
+    """Lance le moteur sans lui passer le moindre secret."""
+    p = subprocess.Popen([moteur, "-m", modele, "--port", str(port), "--host", "127.0.0.1", "-c", "6144", "-t", str(os.cpu_count()), "-np", "1", "--jinja"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "HOME": "/tmp"})
+    for _ in range(240):
+        if p.poll() is not None:
+            raise RuntimeError("moteur arrêté")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+                if r.status == 200:
+                    return p
+        except OSError:
+            time.sleep(.5)
+    raise RuntimeError("moteur trop lent")
+
+
+def ouvrir(dossier):
+    """Étape 1, avec le mot de passe : déchiffre la question."""
+    from robot import Coffre
+    d = json.loads(Coffre(os.environ["ACTI_MDP"]).ouvrir(base64.b64decode(os.environ["QUESTION"], validate=True), b"acti-ia-question"))
+    if not re.fullmatch(r"[0-9a-f-]{36}", d["id"]) or not abs(time.time() * 1000 - d["t"]) < AGE_MAX:
+        raise ValueError("question périmée")
+    Path(dossier, "question.json").write_text(json.dumps(d))
+
+
+def penser(dossier, moteur, modele):
+    """Étape 2, sans aucun secret dans la machine : l'IA répond."""
+    d, p = json.loads(Path(dossier, "question.json").read_text()), None
+    try:
+        p = allumer(moteur, modele)
+        rep = {"ok": True, "texte": demander(d)}
+    except Exception as err:
+        rep = {"ok": False, "texte": ""}
+        print(f"::warning::L'IA n'a pas répondu ({type(err).__name__})")
+    finally:
+        if p:
+            p.kill()
+            p.wait()
+    Path(dossier, "reponse.json").write_text(json.dumps(rep, ensure_ascii=False))
+
+
+def fermer(dossier):
+    """Étape 3, avec le mot de passe : chiffre la réponse, seule chose publiée."""
+    from robot import Coffre
+    d = json.loads(Path(dossier, "question.json").read_text())
+    f = Path(dossier, "reponse.json")
+    clair = f.read_bytes() if f.exists() else b'{"ok": false, "texte": ""}'
+    Path(dossier, "sortie").mkdir(exist_ok=True)
+    Path(dossier, "sortie", d["id"] + ".enc").write_text(base64.b64encode(Coffre(os.environ["ACTI_MDP"]).fermer(clair, b"acti-ia-reponse")).decode())
+
+
+if __name__ == "__main__":
+    try:
+        {"ouvrir": ouvrir, "penser": penser, "fermer": fermer}[sys.argv[1]](*sys.argv[2:])
+    except Exception as err:
+        print(f"::error::Question illisible ({type(err).__name__})")
+        sys.exit(1)
