@@ -99,7 +99,7 @@ class Robot:
         if "but" in self.e:  # avant : un seul objectif pour les deux modes
             but = self.e.pop("but")
             self.e["buts"] = {k: {"montant": but["montant"], "t": but["atteint"].get(n)} for k, n in (("sim", "Simulation"), ("reel", "Réel"))} if but else {}
-        self.prix, self.infos, self.series, self.probleme, self.dispo = {}, {}, {}, "", {}
+        self.prix, self.infos, self.series, self.probleme, self.dispo, self.brut = {}, {}, {}, "", {}, {}
         sauver = lambda: enregistrer(self.e)
         self.prive = prive
         self.courtier_sim = Virtuel(client, self.e["taker"])
@@ -453,7 +453,7 @@ class Robot:
             for p in list(absentes):
                 b = self.client.bougies(p, cible - 120 * JOUR, self.now())
                 if b and b[-1][0] == cible:
-                    self.series[p] = S.analyser(b)
+                    self.series[p], self.brut[p] = S.analyser(b), b
                     absentes.remove(p)
                 self._courbe(p, b)
             if not absentes:
@@ -599,9 +599,13 @@ class Robot:
             suivie = nom in self.e["reglages"]["cryptos"]
             try:
                 if not g or not g["h"] or g["h"][-1][0] < (cible if suivie else cible - (TOUR - 1) * HEURE):
-                    g = {"h": propre(self.client.bougies(p, cible - 599 * HEURE, now)),
-                         "q": propre(self.client.bougies(p, (now // JOUR - 100) * JOUR, now, 240)),
-                         "j": propre(self.client.bougies(p, (now // JOUR - 365) * JOUR, now, 1440))}
+                    b = self.brut.get(p)  # déjà téléchargées pour l'analyse : rien à redemander
+                    hier = (now // JOUR - 1) * JOUR
+                    g = {"h": propre(b[-600:] if b else self.client.bougies(p, cible - 599 * HEURE, now)),
+                         "q": propre([z for z in S.agreger(b, 4) if z[0] >= (now // JOUR - 100) * JOUR and z[0] + 4 * HEURE <= now] if b
+                                     else self.client.bougies(p, (now // JOUR - 100) * JOUR, now, 240)),
+                         "j": g["j"] if g and g["j"] and g["j"][-1][0] == hier  # une fois par jour suffit
+                         else propre(self.client.bougies(p, (now // JOUR - 365) * JOUR, now, 1440))}
             except ErreurAPI as err:
                 self.panne("Graphiques", err)
             if g:

@@ -7,13 +7,15 @@
   const dire = (t, ms = 5200) => { if (file.length > 3) return; file.push([t, ms]); if (!parle) suite(); };
   function suite() { const x = file.shift(); if (!x) { parle = false; return; } parle = true; if (!PEPITE.ouvert()) PEPITE.dire(...x); setTimeout(suite, x[1] + 500); }
 
-  const PAGES = { Argent: 'Le tour du propriétaire', Solde: 'Tes sous sont ici', Marché: 'Qui monte, qui baisse ?', Historique: 'Tous tes trades', Graphiques: 'Flèche = achat ou vente', Statistiques: 'Les chiffres parlent', Risque: 'Le plus important, chef', Jour: 'Le point du jour', Badges: 'Beau tableau de chasse', Jeux: 'On joue, chef ?', Réglages: 'On touche avec soin' };
+  const PAGES = { Argent: 'Le tour du propriétaire', Solde: 'Tes sous sont ici', Marché: 'Qui monte, qui baisse ?', Historique: 'Tous tes trades', Graphiques: 'Flèche = achat ou vente', Statistiques: 'Les chiffres parlent', Risque: 'Le plus important, chef', Jour: 'Le point du jour', Badges: 'Beau tableau de chasse', Jeux: 'On joue, chef ?', Actus: 'Les nouvelles du jour', État: 'Petit contrôle technique', Réglages: 'On touche avec soin' };
   const BLAGUES = ['Le Bitcoin fait du yoyo', 'Moi, je vaux de l’or', 'Je suis une valeur sûre', 'Stop-loss ? Stop, là !', 'Acheter haut ? Quel fada !', 'La patience, ça rapporte', 'Mon régime ? Des bougies', 'Peuchère, il hésite encore', 'Un creux ? Je goûte', 'Tranquille, on surveille', 'Je brille même en baisse'];
   const HISTOIRE = ['Je suis né dans une mine de données.', 'Mon antenne ? Une vieille courbe du Bitcoin.', 'Avant, je triais des pièces. Très lentement.', 'Un jour, j’ai tout misé sur un caillou. Perdu.', 'Depuis, je ne sors jamais sans mon stop.', 'Et je t’ai trouvé, chef. Belle pioche !'];
   const PERTE = { 'Stop-loss': 'Vendu au stop : la perte est coupée.', 'Durée maximale': 'Vendu : trop longtemps sans bouger.' };
 
   /* Tenue gagnée aux jeux : elle passe avant celle du moment. */
-  const portee = () => { try { return JSON.parse(localStorage.getItem('acti.jeux') || '{}').porte || ''; } catch { return ''; } };
+  const armoire = () => { try { return JSON.parse(localStorage.getItem('acti.jeux') || '{}'); } catch { return {}; } }, portee = () => armoire().porte || '';
+  /* Il grandit avec les trades terminés, simulation et réel ensemble. */
+  const trades = S => S ? S.sim.trades.length + S.reel.trades.length : 0, niveau = S => { const n = trades(S); return n >= 100 ? 3 : n >= 50 ? 2 : n >= 10 ? 1 : 0; };
   function tenue(S, now = new Date()) {
     const m = now.getMonth() + 1, j = now.getDate(), h = now.getHours();
     if (lire('fete') && lire('fete') === `${j}/${m}`) return 'fete';
@@ -25,7 +27,7 @@
 
   function habiller(S, mode) {
     const m = S ? marche() : null, c = S?.[mode], p = c?.position, q = portee();
-    PEPITE.contexte({ argent: S && mode !== 'reel', reel: S && mode === 'reel' && S.reel.actif, tenue: q || tenue(S), lunettes: q === 'lunettes' || (!q && m != null && m > 2 && tenue(S) !== 'nuit'), antenne: m == null ? 0 : Math.max(-32, Math.min(38, -m * 7)) });
+    PEPITE.contexte({ teinte: armoire().teinte, niveau: niveau(S), argent: S && mode !== 'reel', reel: S && mode === 'reel' && S.reel.actif, tenue: q || tenue(S), lunettes: q === 'lunettes' || (!q && m != null && m > 2 && tenue(S) !== 'nuit'), antenne: m == null ? 0 : Math.max(-32, Math.min(38, -m * 7)) });
     const bid = p && S.marche.find(x => x.paire === p.paire)?.bid; PEPITE.jauge(bid && p.objectif > p.stop ? 100 * (bid - p.stop) / (p.objectif - p.stop) : null);
     return m;
   }
@@ -42,6 +44,7 @@
   /* À chaque nouvelle lecture des données : un événement n'est commenté qu'une fois. */
   function nouvelles(S, mode) {
     habiller(S, mode);
+    const nv = niveau(S), vn = lire('niveau'); if (vn !== null && nv > +vn) { PEPITE.jouer('gagne'); PEPITE.son('gagne'); dire('J’ai grandi, chef ! Regarde ma médaille.', 8000); } if (vn !== String(nv)) ecrire('niveau', nv);
     for (const [k, n] of [['reel', 'Réel'], ['sim', 'Simulation']]) {
       const c = S[k], p = c.position, cle = 'pos.' + k, vu = lire(cle), id = p ? String(p.entree) : '';
       if (vu !== null && id && vu !== id) { PEPITE.crypto(p.paire.split('-')[0]); PEPITE.son('achat'); dire(`${n} : achat de ${p.paire.split('-')[0]}`); } if (vu !== id) ecrire(cle, id);
@@ -58,8 +61,9 @@
   }
 
   window.VIE = {
+    trades, niveau, lire, ecrire, auPlus, unJour,
     bonjour, nouvelles, habiller, dire,
-    page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Assistant: 'reverence' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
+    page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Actus: 'journal', État: 'telescope', Assistant: 'reverence' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
     anniversaire: v => v === undefined ? lire('fete') || '' : ecrire('fete', v),
   };
   setInterval(() => { if (document.hidden || PEPITE.ouvert() || PEPITE.inactif() < 9e4 || !auPlus('blague', 18e5)) return; dire(tire(BLAGUES), 4500); }, 3e4);

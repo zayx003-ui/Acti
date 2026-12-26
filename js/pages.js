@@ -151,7 +151,7 @@ const RAPIDES = ['Où en est mon argent ?', 'Pourquoi il n’achète pas ?', 'R�
 const LIENS = [['Réglages', /réglages/i], ['Graphiques', /graphique/i], ['Marché', /(écran|page|onglet|dans) «? ?cryptos/i], ['Historique', /(écran|page|onglet|dans|sur) «? ?trades/i], ['Solde', /(écran|page|onglet|dans) «? ?(mon )?solde/i], ['Statistiques', /statistiques/i], ['Risque', /gestion du risque/i], ['Argent', /arrêt d['’]urgence|accueil/i]];
 let relu = false;
 const garder = () => window.PAGE?.garder(fil.filter(m => !m.attend && !m.p).slice(-30));
-function lireVoix(t) { t = t.replace(/\*\*/g, ''); if (window.Acti?.parler) { Acti.parler(t); return; } if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; speechSynthesis.speak(u); }
+function lireVoix(t) { t = t.replace(/\*\*/g, ''); if (window.Acti?.parler) { Acti.parler(t); return; } if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.pitch = 1.75; u.rate = 1.08; u.onend = () => window.voixFinie?.(); speechSynthesis.speak(u); }
 const micPossible = () => !!(window.Acti?.ecouter || window.SpeechRecognition || window.webkitSpeechRecognition), voixPossible = () => !!window.Acti?.parler || (!window.Acti && 'speechSynthesis' in window);
 function assistant(el, ctx) {
   const f = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').filter(l => l.trim()).map(l => /^[-*] /.test(l) ? `<li>${l.slice(2)}</li>` : `<p>${l}</p>`).join('').replace(/(<li>.*?<\/li>)+/g, x => `<ul>${x}</ul>`);
