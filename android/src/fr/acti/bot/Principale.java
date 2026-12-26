@@ -1,6 +1,9 @@
 package fr.acti.bot;
 
 import android.Manifest;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
@@ -20,6 +23,7 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -28,6 +32,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +50,8 @@ public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
     private WebView web;
     private Button reessayer;
+    private ImageView accueil;
+    private ObjectAnimator respire;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -69,8 +76,14 @@ public class Principale extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView v, String url) {
+                cacherAccueil();
+            }
+
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) {
+                    cacherAccueil();
                     v.setVisibility(View.GONE);
                     reessayer.setVisibility(View.VISIBLE);
                 }
@@ -87,6 +100,20 @@ public class Principale extends Activity {
         FrameLayout f = new FrameLayout(this);
         f.addView(web);
         f.addView(reessayer, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        accueil = new ImageView(this);
+        accueil.setImageResource(R.drawable.icone_avant);
+        int cote = Math.round(240 * getResources().getDisplayMetrics().density);
+        f.addView(accueil, new FrameLayout.LayoutParams(cote, cote, Gravity.CENTER));
+        accueil.setAlpha(0f);
+        accueil.animate().alpha(1f).setDuration(250).withEndAction(() -> {
+            if (accueil == null) return;
+            respire = ObjectAnimator.ofPropertyValuesHolder(accueil, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.05f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.05f));
+            respire.setDuration(700);
+            respire.setRepeatMode(ValueAnimator.REVERSE);
+            respire.setRepeatCount(ValueAnimator.INFINITE);
+            respire.start();
+        });
+        web.setAlpha(0f);
         setContentView(f);
         web.loadUrl(SITE);
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
@@ -110,6 +137,16 @@ public class Principale extends Activity {
     protected void onDestroy() {
         web.destroy();
         super.onDestroy();
+    }
+
+    /** Logo affiché pendant le chargement, puis fondu vers la page. */
+    private void cacherAccueil() {
+        if (accueil == null) return;
+        ImageView a = accueil;
+        accueil = null;
+        if (respire != null) respire.cancel();
+        web.animate().alpha(1f).setDuration(220);
+        a.animate().alpha(0f).setDuration(220).withEndAction(() -> ((ViewGroup) a.getParent()).removeView(a));
     }
 
     private void dire(String js) {

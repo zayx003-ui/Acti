@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-    <application android:label="ACTI" android:icon="@drawable/icone" android:theme="@style/Sombre"
+    <application android:label="ACTI" android:icon="@mipmap/icone" android:theme="@style/Sombre"
         android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".Principale" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
