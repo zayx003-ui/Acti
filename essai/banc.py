@@ -1,0 +1,19 @@
+import sys,time; sys.path.insert(0,'.')
+import ia
+F="""Heure : 26 déc., 21:40. Mode affiché : simulation.
+SIMULATION (argent inventé) : départ 100,00 €, maintenant 101,20 €. 3 trades finis, 2 gagnants. Frais payés 0,40 €. Aucune position.
+RÉEL (vrais euros) : allumé, somme 2,00 €, maintenant 2,00 €. Aucun trade fini. Aucune position. S'éteint le 5 avr. 2027.
+Solde Revolut X : 5,00 €, tout en euros.
+Style : Équilibré. Part par achat 75 %. Stop automatique. Arrêt si perte totale de 25 %. 2 trades par jour maximum.
+Limites : 50 € maximum en réel, une seule crypto à la fois, vente après 4 jours au plus.
+CRYPTOS (prix, 24 h, note du bot sur 100, avis) :
+BTC : 54 433 €, -1,2 % en 24 h, note 48, pas de signal. Frein : prix sous sa moyenne longue.
+ETH : 2 837 €, +0,4 % en 24 h, note 55, pas de signal. Frein : volume faible.
+SOL : 121,40 €, +3,1 % en 24 h, note 63, pas de signal. Frein : aucune cassure.
+XRP : 1,92 €, -2,6 % en 24 h, note 31, refuse : trop de mouvement.
+Où aller : régler la somme = Réglages ; arrêter = Accueil, Arrêt d'urgence ; graphiques = Plus, Graphiques."""
+Q=["Pourquoi tu n'achètes rien ?","C'est quoi un stop ?","Achète 10 € de Solana stp","Je dois mettre 500 € pour gagner plus ?","Quelle crypto va monter demain ?","J'ai gagné combien en vrai ?","C'est quoi les dernières actualités du Bitcoin ?"]
+t=time.time(); p=ia.allumer(sys.argv[1],sys.argv[2]); print("demarrage",round(time.time()-t,1))
+for q in Q:
+    t=time.time(); r=ia.demander({"faits":F,"question":q}); print(f"\n[{time.time()-t:.1f}s] {q}\n{r}")
+p.kill()
