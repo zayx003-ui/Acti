@@ -34,6 +34,8 @@ IDEES = [
 ]
 CRITERES = [("gain", "Gagne sur les deux périodes, frais compris"), ("baisse", "Pire baisse au moins deux fois plus petite qu'en gardant"),
             ("regulier", "Meilleur gain pour le risque pris qu'en gardant"), ("hasard", "Mieux que 99 % des mêmes achats décalés au hasard")]
+# grandes cryptos de 2019 et 2020, jamais utilisées pour choisir le vote : la règle marche-t-elle ailleurs ?
+AILLEURS = ("XRP", "LTC", "ADA", "TRX", "XLM", "EOS", "BNB", "LINK", "DOGE", "BCH", "NEO", "IOTA", "DASH", "ETC", "ZEC", "ATOM", "VET", "QTUM", "XTZ", "ONT")
 DUREES = (50, 75, 100, 125, 150, 175, 200)  # la moyenne de 100 jours est-elle un coup de chance ?
 
 
@@ -239,13 +241,24 @@ def etudier(marches, tirages=400):
         x = mesures(jouer(poids(f"moyenne{m}", t, d), v, 220, len(t) - 1)[0], 365)
         solide.append({"jours": m, "rendement": x["rendement"], "baisse": x["baisse"], "ok": x["rendement"] > 0 and x["ratio"] > g["ratio"] and x["baisse"] < g["baisse"]})
         print(f"::notice::Moyenne de {m} jours : {x['rendement']:+.0f} %, baisse {x['baisse']:.0f} %, {'mieux' if solide[-1]['ok'] else 'pas mieux'} que garder pour le risque pris")
-    return {"lignes": lignes, "criteres": CRITERES, "solide": solide, "source": "Binance, prix en dollars"}
+    ailleurs = []
+    for c in AILLEURS:
+        b = marches.get((c, "1d"))
+        if not b or len(b) < 800:
+            continue
+        t, d = aligner({c: b}, JOUR)
+        x, y = (mesures(jouer(p, rendements(d), 220, len(t) - 1, k)[0], 365) for p, k in ((poids("vote", t, d), None), (garder(d), 0)))
+        ailleurs.append({"c": c, "rendement": x["rendement"], "baisse": x["baisse"], "garder": y["rendement"], "garder_baisse": y["baisse"], "mieux": x["ratio"] > y["ratio"], "moins": x["baisse"] < y["baisse"]})
+    n = len(ailleurs)
+    print(f"::notice::Le vote sur {n} cryptos jamais vues : baisse plus petite sur {sum(x['moins'] for x in ailleurs)}, meilleur pour le risque pris sur {sum(x['mieux'] for x in ailleurs)}, gagnant sur {sum(x['rendement'] > 0 for x in ailleurs)} "
+          f"(garder : {sum(x['garder'] > 0 for x in ailleurs)}). " + ", ".join(f"{x['c']} {x['rendement']:+.0f} % contre {x['garder']:+.0f} %" for x in ailleurs))
+    return {"lignes": lignes, "criteres": CRITERES, "solide": solide, "ailleurs": ailleurs, "source": "Binance, prix en dollars"}
 
 
 def main(fichier, marches=None, tirages=400):
     if marches is None:
         marches = {}
-        for c, pas in sorted({(c, i[3]) for i in IDEES for c in i[2]}):
+        for c, pas in sorted({(c, i[3]) for i in IDEES for c in i[2]} | {(c, "1d") for c in AILLEURS}):
             marches[c, pas] = telecharger(c, pas)
             print(c, pas, len(marches[c, pas]), "bougies")
     try:
