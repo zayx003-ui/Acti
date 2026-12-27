@@ -1,0 +1,228 @@
+"""Le bot en grille (comme celui de KuCoin), testé sur plusieurs années de prix heure par heure. Aucun ordre, aucune clé.
+
+python labo_grille.py RESULTATS.json   (ajoute la partie « grille » au fichier du Labo)
+Méthode, écrite le 27/12/2026 AVANT le premier résultat :
+1. Une zone de prix autour du prix du moment, coupée en étages. Moitié du capital investi au départ, moitié en ordres d'achat plus bas.
+   Chaque étage achète à son prix et revend un étage plus haut. Ordres en attente : 0 % de frais chez Revolut X, mais le prix doit
+   DÉPASSER l'étage de la moitié de l'écart achat-vente pour qu'on compte l'ordre comme servi, et un étage n'agit qu'une fois par heure.
+2. Le prix sort par le haut : tout est vendu, une nouvelle grille repart du prix du moment.
+   Il sort par le bas : on garde et on attend, ou on vend tout et on repart (deux variantes). Ces ventes-là paient les frais immédiats.
+3. Trois façons de l'allumer : toujours, seulement si le vote de trois moyennes dit oui (2 sur 3 au moins), ou seulement s'il hésite (1 ou 2 sur 3).
+4. Le réglage est choisi sur les 60 premiers pour cent de la période, puis jugé sur la fin, puis essayé sur des cryptos jamais vues.
+Une grille n'a d'intérêt que si elle fait mieux que le vote tout seul : c'est le quatrième contrôle.
+"""
+import json
+import statistics as st
+import sys
+import time
+import urllib.request
+from datetime import datetime, timezone
+
+import labo_idees as I
+
+HEURE, JOUR = I.HEURE, I.JOUR
+DUO, AILLEURS = ("BTC", "ETH"), ("XRP", "LTC", "ADA", "BNB", "LINK", "DOGE", "SOL")
+DEMI_ECART = {"BTC": 0.0005, "ETH": 0.0006}  # moitié de l'écart mesuré sur Revolut X
+DEMI_AUTRES, FRAIS = 0.0009, 0.0009  # 0,09 % : ordre immédiat (départ, stop, arrêt)
+GLISSE = 0.0005
+ZONES, PAS, BAS, FILTRES = (0.10, 0.20, 0.35), (0.01, 0.02, 0.04), ("garde", "stop"), ("toujours", "hausse", "hesite")
+NOMS = {"toujours": "toujours allumée", "hausse": "allumée si le vote dit oui", "hesite": "allumée si le vote hésite", "garde": "on attend en bas", "stop": "on vend en bas"}
+CHAUFFE, PART_REGLAGE = 220, 0.6
+CRITERES = [("gain", "Gagne sur les deux périodes, frais compris"), ("baisse", "Pire baisse au moins deux fois plus petite qu'en gardant"),
+            ("regulier", "Meilleur gain pour le risque pris qu'en gardant"), ("vote", "Meilleur gain pour le risque pris que le vote seul")]
+
+
+def telecharger(c, attendre=time.sleep):
+    b, debut = {}, 0
+    while True:
+        with urllib.request.urlopen(f"{I.SOURCE}?symbol={c}USDT&interval=1h&limit=1000&startTime={debut}", timeout=30) as r:
+            l = json.load(r)
+        for x in l:
+            b[int(x[0])] = [int(x[0]), *map(float, x[1:5])]
+        if len(l) < 1000:
+            break
+        debut = int(l[-1][0]) + HEURE
+        attendre(.12)
+    fin = int(time.time() * 1000)
+    return [b[t] for t in sorted(b) if t + HEURE <= fin]
+
+
+def journees(b):
+    """Bougies d'une heure -> bougies d'un jour, dans le même calendrier que le vote."""
+    r = {}
+    for t, o, h, l, c in b:
+        j = r.setdefault(t // JOUR, [t // JOUR * JOUR, o, h, l, c])
+        j[2], j[3], j[4] = max(j[2], h), min(j[3], l), c
+    return [r[k] for k in sorted(r)]
+
+
+def votes(jours):
+    """Nombre de moyennes qui disent oui (0 à 3) à la clôture de chaque jour. {numéro du jour : votes}"""
+    t, d = I.aligner({"X": jours}, JOUR)
+    return {x // JOUR: round(3 * w) for x, w in zip(t, I.poids("vote", t, d)["X"])}
+
+
+class Grille:
+    """Une crypto. L'argent commence à 1."""
+
+    def __init__(self, zone, pas, bas, demi):
+        self.zone, self.pas, self.bas, self.demi = zone, pas, bas, demi
+        self.cash, self.q, self.ordres, self.ventes_grille, self.niv = 1.0, 0.0, 0, 0.0, None
+
+    def valeur(self, prix):
+        return self.cash + self.q * prix
+
+    def ouvrir(self, prix):
+        n = max(1, round(self.zone / self.pas))  # n étages au-dessus, n en dessous
+        self.niv = [prix * (1 + self.pas) ** k for k in range(-n, n + 1)]
+        self.mise = self.cash / (2 * n)
+        achat = prix * (1 + self.demi + GLISSE)
+        # étage k : achète à niv[k], revend à niv[k + 1]. Ceux du haut commencent déjà remplis, achetés au prix du marché.
+        self.plein = [self.mise * (1 - FRAIS) / achat if k >= n else 0.0 for k in range(2 * n)]
+        self.q = sum(self.plein)
+        self.cash -= self.mise * n
+        self.prix_achat = [achat / (1 - FRAIS) if k >= n else 0.0 for k in range(2 * n)]
+        self.i, self.ordres = n, self.ordres + 1  # self.i : premier étage plein ou à remplir autour du prix
+
+    def fermer(self, prix):
+        """Vente immédiate de tout ce qu'on tient, au prix du marché."""
+        if self.niv and self.q:
+            self.cash += self.q * prix * (1 - self.demi - GLISSE) * (1 - FRAIS)
+            self.ordres += 1
+        self.q, self.niv = 0.0, None
+
+    def bougie(self, o, h, l, c):
+        """Une heure de marché. Le prix passe d'abord par l'extrême le plus défavorable : plus haut puis plus bas si l'heure finit en baisse."""
+        if not self.niv:
+            return
+        faits = set()
+        for haut in ((False, True) if c >= o else (True, False)):
+            for k in range(len(self.plein)):
+                if k in faits:
+                    continue
+                if haut and self.plein[k] and h > self.niv[k + 1] * (1 + self.demi):
+                    v = self.plein[k] * self.niv[k + 1]
+                    self.cash += v
+                    self.ventes_grille += v - self.plein[k] * self.prix_achat[k]
+                    self.q -= self.plein[k]
+                    self.plein[k] = 0.0
+                elif not haut and not self.plein[k] and l < self.niv[k] * (1 - self.demi):
+                    self.plein[k], self.prix_achat[k] = self.mise / self.niv[k], self.niv[k]
+                    self.cash -= self.mise
+                    self.q += self.plein[k]
+                else:
+                    continue
+                self.ordres += 1
+                faits.add(k)
+        if not any(self.plein) and h > self.niv[-1]:  # sortie par le haut : tout est vendu
+            self.q = 0.0
+            self.ouvrir(c)
+        elif self.bas == "stop" and l < self.niv[0] * (1 - self.pas):
+            self.fermer(min(o, self.niv[0] * (1 - self.pas)))
+            self.ouvrir(c)
+
+
+def rejouer(b, v, zone, pas, bas, filtre, demi, debut):
+    """-> {jour: valeur à la clôture}, nombre d'ordres, gains affichés par la grille. Le vote du jour j ne sert qu'à partir de j + 1."""
+    g, r, jour = Grille(zone, pas, bas, demi), {}, None
+    for t, o, h, l, c in b:
+        j = t // JOUR
+        if j < debut:
+            continue
+        if j != jour:
+            jour, n = j, v.get(j - 1, 0)
+            oui = filtre == "toujours" or (n >= 2 if filtre == "hausse" else n in (1, 2))
+            if oui and not g.niv:
+                g.ouvrir(o)
+            elif not oui and g.niv:
+                g.fermer(o)
+        g.bougie(o, h, l, c)
+        r[j] = g.valeur(c)
+    return r, g.ordres, g.ventes_grille
+
+
+def quotidien(courbes, js):
+    """Moyenne des cryptos, jour après jour."""
+    r = []
+    for a, z in zip(js, js[1:]):
+        r.append(st.fmean(c[z] / c[a] - 1 if a in c and z in c else 0.0 for c in courbes))
+    return r
+
+
+def etudier(marches):
+    jours = {c: journees(b) for c, b in marches.items()}
+    vote = {c: votes(j) for c, j in jours.items()}
+    t, d = I.aligner({c: jours[c] for c in DUO}, JOUR)
+    n = len(t)
+    a, coupe, z = CHAUFFE, CHAUFFE + int((n - CHAUFFE) * PART_REGLAGE), n - 1
+    js, rv = [x // JOUR for x in t], I.rendements(d)
+    parties = (("reglage", a, coupe), ("verification", coupe, z), ("tout", a, z))
+    rg, _ = I.jouer(I.garder(d), rv, a, z, 0)
+    rw, _ = I.jouer(I.poids("vote", t, d), rv, a, z)
+    mes = lambda r: {p: I.mesures(r[x - a:y - a], 365) for p, x, y in parties}
+    garder, seul = mes(rg), mes(rw)
+    essais = []
+    for filtre in FILTRES:
+        for bas in BAS:
+            for zone in ZONES:
+                for pas in PAS:
+                    x = [rejouer(marches[c], vote[c], zone, pas, bas, filtre, DEMI_ECART.get(c, DEMI_AUTRES), js[a]) for c in DUO]
+                    r = quotidien([y[0] for y in x], js[a:z + 1])
+                    p = mes(r)
+                    essais.append({"filtre": filtre, "bas": bas, "zone": 100 * zone, "pas": 100 * pas, "periodes": p, "ordres": sum(y[1] for y in x), "affiche": 100 * st.fmean(y[2] for y in x),
+                                   "nom": f"Zone de ± {100 * zone:.0f} %, étages de {100 * pas:.0f} %, {NOMS[bas]}", "r": r,
+                                   "mini": round(0.10 * 2 * max(1, round(zone / pas)) * len(DUO), 2)})  # 0,10 € par étage au moins
+    lignes = []
+    for filtre in FILTRES:  # le meilleur réglage de chaque famille, choisi sur le début seulement
+        x = max((e for e in essais if e["filtre"] == filtre), key=lambda e: e["periodes"]["reglage"]["ratio"])
+        p, q = x["periodes"]["reglage"], x["periodes"]["verification"]
+        ans = {}
+        for k, y in zip(js[a:z], x["r"]):
+            ans.setdefault(datetime.fromtimestamp(k * JOUR / 1000, timezone.utc).year, []).append(y)
+        l = {**{k: v for k, v in x.items() if k != "r"}, "id": filtre, "titre": f"Grille {NOMS[filtre]}", "annees": {k: I.mesures(v, 365)["rendement"] for k, v in ans.items()},
+             "criteres": {"gain": p["rendement"] > 0 and q["rendement"] > 0, "baisse": q["baisse"] <= garder["verification"]["baisse"] / 2,
+                          "regulier": p["ratio"] > garder["reglage"]["ratio"] and q["ratio"] > garder["verification"]["ratio"],
+                          "vote": p["ratio"] > seul["reglage"]["ratio"] and q["ratio"] > seul["verification"]["ratio"]}}
+        l["reussi"], l["par_mois"] = all(l["criteres"].values()), x["ordres"] / ((z - a) / 365 * 12)
+        l["famille"] = [sum(e["periodes"]["verification"]["rendement"] > 0 for e in essais if e["filtre"] == filtre), sum(e["filtre"] == filtre for e in essais),
+                        sum(e["periodes"]["verification"]["ratio"] > seul["verification"]["ratio"] for e in essais if e["filtre"] == filtre)]
+        lignes.append(l)
+        print(f"::notice::{l['titre']} ({x['nom']}) : début {p['rendement']:+.0f} % (baisse {p['baisse']:.0f} %), fin {q['rendement']:+.0f} % (baisse {q['baisse']:.0f} %), ratio {p['ratio']:.2f} puis {q['ratio']:.2f}, "
+              f"{l['par_mois']:.0f} ordres par mois, contrôles {sum(l['criteres'].values())}/4. Gains de grille affichés {x['affiche']:+.0f} %, vrai résultat {x['periodes']['tout']['rendement']:+.0f} %. "
+              f"Famille à la fin : {l['famille'][0]}/{l['famille'][1]} gagnent, {l['famille'][2]} battent le vote. Par an : " + ", ".join(f"{k} {v:+.0f} %" for k, v in l["annees"].items()))
+    for nom, m in (("Garder", garder), ("Vote seul", seul)):
+        print(f"::notice::{nom} : début {m['reglage']['rendement']:+.0f} % (baisse {m['reglage']['baisse']:.0f} %, ratio {m['reglage']['ratio']:.2f}), fin {m['verification']['rendement']:+.0f} % (baisse {m['verification']['baisse']:.0f} %, ratio {m['verification']['ratio']:.2f})")
+    ailleurs, choix = [], max(lignes, key=lambda l: l["periodes"]["reglage"]["ratio"])
+    for c in AILLEURS:
+        if c not in marches or len(jours[c]) < 800:
+            continue
+        t2, d2 = I.aligner({c: jours[c]}, JOUR)
+        j2, m2 = [x // JOUR for x in t2], len(t2) - 1
+        v, _, _ = rejouer(marches[c], vote[c], choix["zone"] / 100, choix["pas"] / 100, choix["bas"], choix["filtre"], DEMI_AUTRES, j2[CHAUFFE])
+        x = I.mesures(quotidien([v], j2[CHAUFFE:]), 365)
+        g = I.mesures(I.jouer(I.garder(d2), I.rendements(d2), CHAUFFE, m2, 0)[0], 365)
+        w = I.mesures(I.jouer(I.poids("vote", t2, d2), I.rendements(d2), CHAUFFE, m2)[0], 365)
+        ailleurs.append({"c": c, "rendement": x["rendement"], "baisse": x["baisse"], "garder": g["rendement"], "garder_baisse": g["baisse"], "vote": w["rendement"], "vote_baisse": w["baisse"], "bat_vote": x["ratio"] > w["ratio"]})
+    if ailleurs:
+        print(f"::notice::{choix['titre']}, sur des cryptos jamais vues : " + ", ".join(f"{x['c']} {x['rendement']:+.0f} % (vote {x['vote']:+.0f} %, garder {x['garder']:+.0f} %)" for x in ailleurs))
+    return {"lignes": lignes, "garder": garder, "vote": seul, "criteres": CRITERES, "ailleurs": ailleurs, "choix": choix["id"], "essais": len(essais),
+            "debut": t[a], "coupe": t[coupe], "fin": t[-1], "source": "Binance, prix en dollars"}
+
+
+def main(fichier, marches=None):
+    t0 = time.time()
+    marches = marches or {c: telecharger(c) for c in DUO + AILLEURS}
+    print({c: len(b) for c, b in marches.items()}, f"{time.time() - t0:.0f} s")
+    try:
+        with open(fichier) as f:
+            tout = json.load(f)
+    except (OSError, ValueError):
+        tout = {}
+    tout["grille"] = {"t": int(time.time() * 1000), **etudier(marches)}
+    with open(fichier, "w") as f:
+        json.dump(tout, f, ensure_ascii=False)
+    print(f"Terminé en {time.time() - t0:.0f} s")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
