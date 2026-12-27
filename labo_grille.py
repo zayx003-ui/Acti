@@ -22,6 +22,11 @@ import labo_idees as I
 
 HEURE, JOUR = I.HEURE, I.JOUR
 DUO, AILLEURS = ("BTC", "ETH"), ("XRP", "LTC", "ADA", "BNB", "LINK", "DOGE", "SOL")
+# Ajout du 27/12/2026, demandé par le propriétaire : d'autres cryptos pour la grille, au choix. Règle écrite AVANT le résultat :
+# vendue en euros sur Revolut X, pas une crypto-blague, au moins trois ans de prix ; la grille du bot, sans rien régler pour elle, a gagné
+# sur le début ET sur la fin de son histoire, avec une pire baisse sous 50 %. Les choisir après coup embellit forcément leur passé.
+CANDIDATES = ("XRP", "LTC", "ADA", "BNB", "LINK", "SOL", "TRX", "XLM", "BCH", "DOT", "AVAX", "ATOM", "ETC", "HBAR", "UNI", "AAVE", "NEAR", "ALGO")
+BAISSE_MAX, FOLLE = 50, "PEPE"  # PEPE : seulement pour l'essai en argent virtuel
 DEMI_ECART = {"BTC": 0.0005, "ETH": 0.0006}  # moitié de l'écart mesuré sur Revolut X
 DEMI_AUTRES, FRAIS = 0.0009, 0.0009  # 0,09 % : ordre immédiat (départ, stop, arrêt)
 GLISSE = 0.0005
@@ -156,6 +161,32 @@ def rythme(marches, vote, l, js):
     return {"ouvert": 100 * len(ouverts) / len(js), "actifs": 100 * (len(jours) - 2) / len(js), "pause": pause, "pause_debut": (fin - pause) * JOUR, "pause_fin": fin * JOUR}
 
 
+def candidates(marches, jours, vote, l, js, coupe):
+    """La grille du bot sur d'autres cryptos, puis le panier entier comparé à Bitcoin et Ether seuls."""
+    une = lambda c, debut: rejouer(marches[c], vote[c], l["zone"] / 100, l["pas"] / 100, l["bas"], l["filtre"], DEMI_ECART.get(c, DEMI_AUTRES), debut)[0]
+    r, courbes = [], {c: une(c, js[0]) for c in DUO}
+    for c in (*CANDIDATES, FOLLE):
+        if c not in marches or len(jours[c]) < (1000 if c != FOLLE else 500):
+            continue
+        j2 = [b[0] // JOUR for b in jours[c]][CHAUFFE:]
+        v, k = une(c, j2[0]), int(len(j2) * PART_REGLAGE)
+        rv = quotidien([v], j2)
+        a, z, tout = (I.mesures(x, 365) for x in (rv[:k], rv[k:], rv))
+        x = {"c": c, "debut": a["rendement"], "fin": z["rendement"], "baisse": max(a["baisse"], z["baisse"], tout["baisse"]), "depuis": j2[0] * JOUR, "jours": len(j2)}
+        x["ok"] = c != FOLLE and x["debut"] > 0 and x["fin"] > 0 and x["baisse"] < BAISSE_MAX
+        r.append(x)
+        print(f"::notice::{c} : début {x['debut']:+.0f} %, fin {x['fin']:+.0f} %, pire baisse {x['baisse']:.0f} %, {x['jours']} jours{', proposée' if x['ok'] else ''}")
+        if x["ok"]:
+            courbes[c] = {**{j: 1.0 for j in js if j < j2[0]}, **v}  # avant sa naissance, sa part reste en euros
+    paniers = []
+    for nom, l2 in (("Bitcoin et Ether", DUO), ("Avec les cryptos proposées", tuple(courbes))):
+        x = quotidien([courbes[c] for c in l2], js)
+        a, z = I.mesures(x[:coupe], 365), I.mesures(x[coupe:], 365)
+        paniers.append({"nom": nom, "cryptos": list(l2), "debut": a["rendement"], "debut_baisse": a["baisse"], "fin": z["rendement"], "fin_baisse": z["baisse"], "ratio": [a["ratio"], z["ratio"]]})
+        print(f"::notice::Panier « {nom} » ({', '.join(l2)}) : début {a['rendement']:+.0f} % (baisse {a['baisse']:.0f} %, ratio {a['ratio']:.2f}), fin {z['rendement']:+.0f} % (baisse {z['baisse']:.0f} %, ratio {z['ratio']:.2f})")
+    return {"cryptos": r, "paniers": paniers, "baisse_max": BAISSE_MAX}
+
+
 def quotidien(courbes, js):
     """Moyenne des cryptos, jour après jour."""
     r = []
@@ -223,13 +254,14 @@ def etudier(marches):
         ailleurs.append({"c": c, "rendement": x["rendement"], "baisse": x["baisse"], "garder": g["rendement"], "garder_baisse": g["baisse"], "vote": w["rendement"], "vote_baisse": w["baisse"], "bat_vote": x["ratio"] > w["ratio"]})
     if ailleurs:
         print(f"::notice::{choix['titre']}, sur des cryptos jamais vues : " + ", ".join(f"{x['c']} {x['rendement']:+.0f} % (vote {x['vote']:+.0f} %, garder {x['garder']:+.0f} %)" for x in ailleurs))
-    return {"lignes": lignes, "garder": garder, "vote": seul, "criteres": CRITERES, "ailleurs": ailleurs, "choix": choix["id"], "essais": len(essais),
+    choisie = next(l for l in lignes if l["id"] == "hausse")
+    return {"candidates": candidates(marches, jours, vote, choisie, js[a:z + 1], coupe - a), "lignes": lignes, "garder": garder, "vote": seul, "criteres": CRITERES, "ailleurs": ailleurs, "choix": choix["id"], "essais": len(essais),
             "debut": t[a], "coupe": t[coupe], "fin": t[-1], "source": "Binance, prix en dollars"}
 
 
 def main(fichier, marches=None):
     t0 = time.time()
-    marches = marches or {c: telecharger(c) for c in DUO + AILLEURS}
+    marches = marches or {c: telecharger(c) for c in dict.fromkeys((*DUO, *AILLEURS, *CANDIDATES, FOLLE))}
     print({c: len(b) for c, b in marches.items()}, f"{time.time() - t0:.0f} s")
     try:
         with open(fichier) as f:
