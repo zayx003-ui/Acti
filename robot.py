@@ -580,8 +580,11 @@ class Robot:
         try:
             now = self.now()
             lent.passer(self.e, self.prix, lambda k: self.client.bougies(f"{k}-EUR", (now // JOUR - 365) * JOUR, now, 1440), now, self.e["taker"] / 100)
+            ok = (self.e.get("lent") or {}).get("jour") == now // JOUR
+            print(f"::notice::Règles lentes : {'décision du jour faite' if ok else 'pas de décision, il manque un prix'}")
         except Exception as err:
             self.panne("Règles lentes", err)
+            print(f"::warning::Règles lentes en panne ({type(err).__name__})")
 
     def lire_actus(self):
         """Une fois par heure. Une panne ici ne gêne jamais le bot."""
