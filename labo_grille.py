@@ -161,9 +161,10 @@ def rythme(marches, vote, l, js):
     return {"ouvert": 100 * len(ouverts) / len(js), "actifs": 100 * (len(jours) - 2) / len(js), "pause": pause, "pause_debut": (fin - pause) * JOUR, "pause_fin": fin * JOUR}
 
 
-def candidates(marches, jours, vote, l, js, coupe):
-    """La grille du bot sur d'autres cryptos, puis le panier entier comparé à Bitcoin et Ether seuls."""
-    une = lambda c, debut: rejouer(marches[c], vote[c], l["zone"] / 100, l["pas"] / 100, l["bas"], l["filtre"], DEMI_ECART.get(c, DEMI_AUTRES), debut)[0]
+def candidates(marches, jours, vote, l, js, coupe, ecarts=None):
+    """La grille du bot sur d'autres cryptos, avec l'écart achat-vente mesuré sur Revolut X, puis le panier entier comparé à Bitcoin et Ether seuls."""
+    demi = lambda c: DEMI_ECART.get(c) or max(DEMI_AUTRES, (ecarts or {}).get(c, 0) / 200)
+    une = lambda c, debut, filtre=l["filtre"]: rejouer(marches[c], vote[c], l["zone"] / 100, l["pas"] / 100, l["bas"], filtre, demi(c), debut)[0]
     r, courbes = [], {c: une(c, js[0]) for c in DUO}
     for c in (*CANDIDATES, FOLLE):
         if c not in marches or len(jours[c]) < (1000 if c != FOLLE else 500):
@@ -173,6 +174,10 @@ def candidates(marches, jours, vote, l, js, coupe):
         rv = quotidien([v], j2)
         a, z, tout = (I.mesures(x, 365) for x in (rv[:k], rv[k:], rv))
         x = {"c": c, "debut": a["rendement"], "fin": z["rendement"], "baisse": max(a["baisse"], z["baisse"], tout["baisse"]), "depuis": j2[0] * JOUR, "jours": len(j2)}
+        if c == FOLLE:  # l'essai en argent virtuel joue tout le temps, sans le vote
+            t = I.mesures(quotidien([une(c, j2[0], "toujours")], j2), 365)
+            x["toujours"], x["toujours_baisse"] = t["rendement"], t["baisse"]
+            print(f"::notice::{c} sans le vote : {t['rendement']:+.0f} %, pire baisse {t['baisse']:.0f} %")
         x["ok"] = c != FOLLE and x["debut"] > 0 and x["fin"] > 0 and x["baisse"] < BAISSE_MAX
         r.append(x)
         print(f"::notice::{c} : début {x['debut']:+.0f} %, fin {x['fin']:+.0f} %, pire baisse {x['baisse']:.0f} %, {x['jours']} jours{', proposée' if x['ok'] else ''}")
@@ -195,7 +200,7 @@ def quotidien(courbes, js):
     return r
 
 
-def etudier(marches):
+def etudier(marches, ecarts=None):
     jours = {c: journees(b) for c, b in marches.items()}
     vote = {c: votes(j) for c, j in jours.items()}
     t, d = I.aligner({c: jours[c] for c in DUO}, JOUR)
@@ -255,7 +260,7 @@ def etudier(marches):
     if ailleurs:
         print(f"::notice::{choix['titre']}, sur des cryptos jamais vues : " + ", ".join(f"{x['c']} {x['rendement']:+.0f} % (vote {x['vote']:+.0f} %, garder {x['garder']:+.0f} %)" for x in ailleurs))
     choisie = next(l for l in lignes if l["id"] == "hausse")
-    return {"candidates": candidates(marches, jours, vote, choisie, js[a:z + 1], coupe - a), "lignes": lignes, "garder": garder, "vote": seul, "criteres": CRITERES, "ailleurs": ailleurs, "choix": choix["id"], "essais": len(essais),
+    return {"candidates": candidates(marches, jours, vote, choisie, js[a:z + 1], coupe - a, ecarts), "lignes": lignes, "garder": garder, "vote": seul, "criteres": CRITERES, "ailleurs": ailleurs, "choix": choix["id"], "essais": len(essais),
             "debut": t[a], "coupe": t[coupe], "fin": t[-1], "source": "Binance, prix en dollars"}
 
 
@@ -268,7 +273,8 @@ def main(fichier, marches=None):
             tout = json.load(f)
     except (OSError, ValueError):
         tout = {}
-    tout["grille"] = {"t": int(time.time() * 1000), **etudier(marches)}
+    ecarts = {p.split("-")[0]: x.get("ecart") or 0 for p, x in (tout.get("donnees") or {}).items()}  # en %, mesurés sur Revolut X par le Labo
+    tout["grille"] = {"t": int(time.time() * 1000), **etudier(marches, ecarts)}
     with open(fichier, "w") as f:
         json.dump(tout, f, ensure_ascii=False)
     print(f"Terminé en {time.time() - t0:.0f} s")
