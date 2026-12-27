@@ -31,6 +31,8 @@ window.GRILLE = (() => {
         <div class="jg-s"><div><small>${a ? 'Elle achète si ça baisse de' : 'Achat'}</small><b>${a ? sans(1 - a / prix) : 'Tout est acheté'}</b></div><div><small>${v ? 'Elle vend si ça monte de' : 'Vente'}</small><b>${v ? sans(v / prix - 1) : 'Tout est vendu'}</b></div></div></div>`;
     }
     const x = S.grille.votes[k]; if (g !== S.grille || !x?.moyennes) return `<div class="jg" ${ou}>${t(E(c.attend || 'S’ouvre au prochain passage'))}</div>`;
+    if (!S.reel.actif && elan(S) && prets(S).includes(k)) return `<div class="jg" ${ou}>${t(`Vote ${x.n} sur 3`)}<p class="petit doux">${nom(k)} a baissé de ${N(x.chute, 0)} % en 60 jours. Elle commencera dès l’allumage, sans attendre le vote.</p></div>`;
+    if (S.reel.actif && c.elan) return `<div class="jg" ${ou}>${t(`Vote ${x.n} sur 3`)}<p class="petit doux">${E(c.attend || (x.chute >= g.chute ? 'Elle commence au prochain passage, sans attendre le vote' : `${nom(k)} a baissé de ${N(x.chute, 0)} % en 60 jours : il faut ${g.chute} % pour commencer sans le vote`))}.</p></div>`;
     /* Fermée : combien il manque pour que deux moyennes sur trois disent oui. Une moyenne dit oui 2 % au-dessus d'elle. */
     const seuils = x.moyennes.filter(m => !m[2]).map(m => m[1] * 1.02).sort((p, q) => p - q), but = x.n >= g.oui ? 0 : seuils[g.oui - x.n - 1], il = but ? but / prix - 1 : 0, p = 100 * (1 - Math.min(1, Math.max(0, 1 - prix / (but || prix)) / .4));
     return `<div class="jg" ${ou}>${t(`Vote ${x.n} sur 3`)}${barre(p, 0, 0, '', but && il > 0 ? `Il manque ${sans(il)}` : 'C’est bon', '', '', 'Elle commence')}
@@ -68,6 +70,16 @@ window.GRILLE = (() => {
     const l = tous.slice(0, n); if (!l.length) return '<p class="doux">Aucun ordre pour l’instant.</p>';
     return `<div class="liste">${l.map(([t, k, s, prix, eur, gain]) => `<div class="ligne entre ordre"><span class="sens ${s}">${s === 'achat' ? 'Achat' : 'Vente'}</span><span><b>${nom(k)}</b><br><span class="petit doux">à ${P(prix)}, ${D(t)}</span></span><span class="n"><b>${A(eur)}</b>${gain == null ? '' : `<br><span class="petit">${G(gain)}</span>`}</span></div>`).join('')}</div>`;
   }
+  /* Commencer sans attendre le vote : seulement au rythme calme, et seulement pour une crypto qui a beaucoup baissé. */
+  let depart = lit('depart') === 'elan'; const prets = S => Object.keys(S.grille.cases).filter(k => !S.grille.cases[k].niveaux.length && S.grille.votes[k]?.n < S.grille.oui && S.grille.votes[k].chute >= S.grille.chute && S.grille.cases[k].motif !== 'Prix sorti par le bas');
+  function quand(S) {
+    const g = S.grille, on = S.reel.actif, calme = g.rythme === 'calme', p = prets(S);
+    if (on) return calme && p.length && !Object.values(g.cases).some(c => c.elan === 1) ? `<div class="qd"><button data-a="elan" class="large" ${attente ? 'disabled' : ''}>Commencer sans attendre</button></div>` : '';
+    if (S.reel.occupee.length || !Object.keys(g.cases).some(k => g.votes[k]?.n < g.oui)) return '';
+    return `<div class="qd"><b>Départ</b><div class="puces">${[['', 'Attendre le vote'], ['elan', 'Sans attendre']].map(([v, n]) => `<button data-gd="${v}" aria-pressed="${(elan(S) ? 'elan' : '') === v}" ${v && (!calme || !p.length) ? 'disabled' : ''}>${n}</button>`).join('')}</div><p class="petit doux">${!calme ? 'Sans attendre : seulement avec environ 2 trades par jour, dans Réglages.' : !p.length ? `Sans attendre : seulement après une baisse de ${g.chute} % en 60 jours.` : elan(S) ? `${p.map(nom).join(' et ')} : ${p.length > 1 ? 'achetés' : 'acheté'} dès l’allumage, avec la moitié de l’argent.` : 'Elle n’achète rien tant que le prix est trop bas.'}</p></div>`;
+  }
+  const elan = S => depart && S.grille.rythme === 'calme' && prets(S).length > 0, partir = v => { depart = v === 'elan'; try { localStorage.setItem('acti.depart', v); } catch { /* sans mémoire */ } };
+  const RISQUE = 'Dans le test, commencer juste après une grosse chute a rapporté 3 % en moyenne au bout de 100 jours, mais 1 fois sur 3 le prix a continué de tomber et elle a coupé à perte, jusqu’à 37 %.';
   /* La grille en argent virtuel : même jauge, mais rien ne touche au vrai compte. */
   function essai(S) {
     const x = S.essai; if (!x) return ''; const k = x.crypto, g = x.valeur - x.somme, j = Math.floor((S.now - x.debut) / 864e5);
@@ -78,7 +90,7 @@ window.GRILLE = (() => {
   /* Pour l'assistant : des faits, jamais un conseil. */
   function faits(S) {
     const g = S.grille, c = S.reel;
-    return `LA GRILLE (vrais euros) : ${c.actif ? 'allumée' : 'éteinte'}${c.raison && !c.actif ? ` (${c.raison})` : ''}. Départ ${A(c.somme)}, maintenant ${A(c.valeur)}, écart ${A(c.valeur - c.somme)}. ${c.nb} ventes, ${c.gagnants} gagnantes. ${Object.keys(g.cases).map(k => { const x = g.cases[k], v = g.votes[k]; return `${nom(k)} : ${x.niveaux.length ? `grille ouverte, ${x.etages.filter(e => e.plein).length} étages achetés sur ${x.etages.length}, de ${court(x.niveaux[0])} à ${court(x.niveaux.at(-1))} euros` : 'grille fermée'}${v?.n != null ? `, vote ${v.n} sur 3 (${v.n >= g.oui ? 'oui' : 'non'})` : ''}.`; }).join(' ')} Derniers ordres : ${g.mvts.slice(0, 4).map(m => `${m[2]} ${nom(m[1])} à ${court(m[3])} euros`).join(' ; ') || 'aucun'}. Somme minimum : ${N(Math.ceil(g.minimum), 0)} euros.${S.essai ? ` À PART, ${nom(S.essai.crypto)} en argent virtuel : ${A(S.essai.somme)} inventés au départ, ${A(S.essai.valeur)} maintenant, sans le vote.` : ''}`;
+    return `LA GRILLE (vrais euros) : ${c.actif ? 'allumée' : 'éteinte'}${c.raison && !c.actif ? ` (${c.raison})` : ''}. Départ ${A(c.somme)}, maintenant ${A(c.valeur)}, écart ${A(c.valeur - c.somme)}. ${c.nb} ventes, ${c.gagnants} gagnantes. ${Object.keys(g.cases).map(k => { const x = g.cases[k], v = g.votes[k]; return `${nom(k)} : ${x.niveaux.length ? `grille ouverte, ${x.etages.filter(e => e.plein).length} étages achetés sur ${x.etages.length}, de ${court(x.niveaux[0])} à ${court(x.niveaux.at(-1))} euros${x.elan ? ', commencée sans attendre le vote' : ''}` : 'grille fermée'}${v?.n != null ? `, vote ${v.n} sur 3 (${v.n >= g.oui ? 'oui' : 'non'})` : ''}.`; }).join(' ')} Derniers ordres : ${g.mvts.slice(0, 4).map(m => `${m[2]} ${nom(m[1])} à ${court(m[3])} euros`).join(' ; ') || 'aucun'}. Somme minimum : ${N(Math.ceil(g.minimum), 0)} euros.${S.essai ? ` À PART, ${nom(S.essai.crypto)} en argent virtuel : ${A(S.essai.somme)} inventés au départ, ${A(S.essai.valeur)} maintenant, sans le vote.` : ''}`;
   }
-  return { nom, bot, vivre, carte, ordres, choisir, faits, vote, essai, mini };
+  return { quand, prets, elan, partir, RISQUE, nom, bot, vivre, carte, ordres, choisir, faits, vote, essai, mini };
 })();

@@ -31,11 +31,14 @@ AU_CHOIX = ("calme", "actif")
 MINI = 0.10                # € : plus petit ordre accepté par Revolut X
 OUI = 2                    # moyennes sur trois qui doivent dire oui
 MOYENNES = (50, 100, 200)
+# « Commencer sans attendre » (demandé par le propriétaire, testé le 27/12/2026) : au rythme calme seulement, et seulement si la crypto vaut
+# au moins 30 % de moins que son plus haut des 60 derniers jours. Une sortie par le bas, ou un vote qui dit oui, rend la main au vote.
+CHUTE = 30
 RAPPEL = 5 * JOUR          # on prévient avant l'extinction automatique
 
 
 def _case(cash):
-    return {"cash": cash, "etat": "repos", "motif": "", "attend": "", "n": 0, "nv": 0, "niv": [], "mise": 0.0, "et": [], "bid": 0.0, "depart": None, "vente": None, "debut": None, "avant": cash}
+    return {"cash": cash, "etat": "repos", "motif": "", "attend": "", "n": 0, "nv": 0, "niv": [], "mise": 0.0, "et": [], "bid": 0.0, "depart": None, "vente": None, "debut": None, "avant": cash, "elan": 0}  # elan : 0 le vote décide, 1 veut commencer sans lui, 2 a commencé sans lui
 
 
 def etages(rythme):
@@ -61,7 +64,7 @@ def voter(b):
     for m in MOYENNES:
         moy = I.moyenne(c, m)
         detail.append([m, float(f"{moy[-1]:.6g}"), I.au_dessus(c, moy)[-1] > 0])
-    return {"n": L.votes(b)[b[-1][0] // JOUR], "prix": c[-1], "moyennes": detail}
+    return {"n": L.votes(b)[b[-1][0] // JOUR], "prix": c[-1], "moyennes": detail, "chute": 100 * (1 - c[-1] / max(c[-60:]))}
 
 
 class Grille:
@@ -117,10 +120,10 @@ class Grille:
             e.update(somme=somme, courbe=[[e["courbe"][0][0], somme]])
         e["cases"] = {k: {**_case(total / len(cryptos)), **{x: e["cases"][k][x] for x in ("n", "nv", "bid") if k in e["cases"]}} for k in cryptos}
 
-    def allumer(self, somme, now, duree):
+    def allumer(self, somme, now, duree, elan=False):
         e = self.e
         e.update(actif=True, raison="", expire=now + duree * JOUR, rappel=False, somme=somme, debut=now, partie=e["partie"] + 1, courbe=[[now, somme]])
-        e["cases"] = {k: {**_case(somme / len(e["cases"])), "bid": c["bid"], "n": c["n"], "nv": c["nv"]} for k, c in e["cases"].items()}
+        e["cases"] = {k: {**_case(somme / len(e["cases"])), "bid": c["bid"], "n": c["n"], "nv": c["nv"], "elan": int(elan)} for k, c in e["cases"].items()}
 
     def arreter(self, raison):
         """N'achète plus. Ce qui est ouvert est annulé et vendu au même passage."""
@@ -139,7 +142,7 @@ class Grille:
         """Chaque crypto vote pour elle-même. S'il manque un jour à l'une, elle garde son vote d'avant et les autres continuent."""
         v, jour, souci = self.e["votes"], now // JOUR, None
         for k in self.e["cases"]:
-            if v.get(k, {}).get("jour") == jour:
+            if v.get(k, {}).get("jour") == jour and "chute" in v[k]:
                 continue
             try:
                 b = lire_jours(k)
@@ -194,7 +197,10 @@ class Grille:
     def _passer_case(self, k, now, prix, prix_t, infos):
         c, paire = self.e["cases"][k], f"{k}-EUR"
         c["attend"] = ""
-        veut = self.e["actif"] and self.oui(k)
+        if self.vote and self.oui(k):
+            c["elan"] = 0  # le vote dit oui : c'est lui qui décide, maintenant
+        elan = c.get("elan") == 2 or c.get("elan") == 1 and self.e["votes"].get(k, {}).get("chute", 0) >= CHUTE
+        veut = self.e["actif"] and (self.oui(k) or elan)
         if c["etat"] == "repos" and not veut:
             return
         if not self.c:
@@ -211,6 +217,8 @@ class Grille:
                 "Prix sorti par le haut" if t["bid"] > c["niv"][-1] and not any(x["q"] for x in c["et"]) else ""
             if motif:
                 c["etat"], c["motif"] = "ferme", motif
+                if motif == "Prix sorti par le bas" and c.get("elan"):
+                    c["elan"], veut = 0, False  # une perte coupée : on n'insiste pas, le vote décidera
         if c["etat"] == "ferme":
             self._fermer(k, c, paire, i, t, now)
         if c["etat"] == "repos" and veut:
@@ -286,7 +294,7 @@ class Grille:
             q = float((parts + (j < reste)) * pas)
             x.update(q=q, paye=a["paye"] * q / a["quantite"], t=now)
         c["cash"] -= a["paye"]
-        c.update(etat="marche", depart=None)
+        c.update(etat="marche", depart=None, elan=2 if c.get("elan") else 0)
         self.e["ordres"] += 1
         self._mvt(now, k, "achat", a["prix"], a["paye"])
         self.faits.append((k, "ouverte", None))
@@ -479,9 +487,9 @@ class Grille:
         e = self.e
         cases = {}
         for k, c in e["cases"].items():
-            cases[k] = {"etat": c["etat"], "attend": c["attend"], "motif": c["motif"], "bid": c["bid"], "valeur": self.valeur_case(c), "debut": c["debut"], "gain": self.valeur_case(c) - c["avant"] if c["et"] else None,
+            cases[k] = {"etat": c["etat"], "attend": c["attend"], "motif": c["motif"], "bid": c["bid"], "valeur": self.valeur_case(c), "debut": c["debut"], "elan": c.get("elan", 0), "gain": self.valeur_case(c) - c["avant"] if c["et"] else None,
                         "niveaux": [float(f"{x:.7g}") for x in c["niv"]], "etages": [{"plein": x["q"] > 0, "ordre": x["ordre"]["sens"] if x["ordre"] and x["ordre"]["id"] else None} for x in c["et"]]}
-        return {"cases": cases, "votes": e["votes"], "oui": OUI, "n": self.n, "pas": 100 * self.pas, "zone": 100 * RYTHMES[e["rythme"]]["zone"], "mvts": e["mvts"][::-1][:80], "ordres": e["ordres"], "minimum": self.minimum(infos), "noms": NOMS,
+        return {"cases": cases, "votes": e["votes"], "oui": OUI, "chute": CHUTE, "n": self.n, "pas": 100 * self.pas, "zone": 100 * RYTHMES[e["rythme"]]["zone"], "mvts": e["mvts"][::-1][:80], "ordres": e["ordres"], "minimum": self.minimum(infos), "noms": NOMS,
                 "rythme": e["rythme"], "possibles": self.minis(infos, e["rythme"]),
                 "rythmes": {r: {**RYTHMES[r], "pas": 100 * RYTHMES[r]["pas"], "n": etages(r), "mini": self.minis(infos, r)} for r in AU_CHOIX} if self.vote else {}}
 

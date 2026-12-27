@@ -445,6 +445,64 @@ class Direct(Base):
         self.r = self.robot(json.loads(json.dumps(self.r.e)))
         self.assertEqual(list(self.g.e["cases"]), ["ETH"])
 
+    # ---------------------------------------------------------------- commencer sans attendre le vote
+    def elan(self, btc=40, eth=10):
+        self.n = {"BTC": 0, "ETH": 1}
+        g, chute = self.r.grille, {"BTC": btc, "ETH": eth}
+        g.decider = lambda now, lire: g.e.update(votes={k: {"jour": now // J, "n": n, "chute": chute[k]} for k, n in self.n.items()})
+        self.assertTrue(self.dire("grille_on", elan=True)["ok"])
+        self.a_part = self.total() - self.g.valeur()
+        self.tour()
+
+    def test_sans_attendre_seulement_apres_une_grosse_chute(self):
+        self.elan()
+        self.assertEqual((self.r.probleme, self.btc()["etat"], self.btc()["elan"], self.g.e["cases"]["ETH"]["etat"], self.g.e["cases"]["ETH"]["elan"]), ("", "marche", 2, "repos", 1))
+        self.accord()
+        self.r = self.robot(json.loads(json.dumps(self.r.e)))
+        self.assertEqual(self.r.vue()["grille"]["cases"]["BTC"]["elan"], 2)
+
+    def test_sans_attendre_sortie_par_le_bas_on_n_insiste_pas(self):
+        self.elan()
+        self.x.bouger("BTC-EUR", self.btc()["niv"][0] * .95)
+        self.tour()
+        self.tour()
+        self.assertEqual((self.btc()["etat"], self.btc()["elan"], self.btc()["motif"]), ("repos", 0, "Prix sorti par le bas"))
+        self.assertEqual(self.actifs(), [])
+        self.dire("grille_elan")
+        self.assertEqual(self.btc()["elan"], 0)
+        self.n["BTC"] = 2  # le vote dit oui : elle repart normalement
+        self.tour()
+        self.assertEqual(self.btc()["etat"], "marche")
+
+    def test_sans_attendre_puis_le_vote_reprend_la_main(self):
+        self.elan()
+        self.n["BTC"] = 3
+        self.tour()
+        self.assertEqual((self.btc()["etat"], self.btc()["elan"]), ("marche", 0))
+        self.n["BTC"] = 1
+        self.tour()
+        self.assertEqual((self.btc()["etat"], self.btc()["motif"]), ("repos", "Le vote dit non"))
+        self.tour()
+        self.assertEqual(self.btc()["etat"], "repos")
+
+    def test_sans_attendre_grille_deja_allumee_et_refus(self):
+        self.assertFalse(self.dire("grille_elan")["ok"])  # éteinte
+        self.r.regler({"somme": 5, "rythme": "actif"})
+        self.assertFalse(self.dire("grille_on", elan=True)["ok"])  # rythme calme seulement
+        self.assertFalse(self.g.e["actif"])
+        self.r.regler({"rythme": "calme"})
+        self.n = {"BTC": 0, "ETH": 0}
+        self.brancher()
+        self.allumer()
+        self.tour()
+        self.assertEqual(self.achats(), [])  # sans le bouton, elle attend comme avant
+        g = self.g
+        g.decider = lambda now, lire: g.e.update(votes={k: {"jour": now // J, "n": 0, "chute": 35} for k in ("BTC", "ETH")})
+        self.assertTrue(self.dire("grille_elan")["ok"])
+        self.tour()
+        self.assertEqual([c["etat"] for c in g.e["cases"].values()], ["marche", "marche"])
+        self.assertFalse(self.dire("grille_elan")["ok"])  # déjà lancée
+
     # ---------------------------------------------------------------- plus de trades par jour
     def test_rythme_actif(self):
         self.assertFalse(self.dire("regler", reglages={"rythme": "vif"})["ok"])  # réservé à l'argent virtuel
@@ -462,6 +520,7 @@ class Direct(Base):
         self.assertEqual(sum(m[2] == "vente" for m in self.g.e["mvts"]), 1)
         self.r = self.robot(json.loads(json.dumps(self.r.e)))
         self.r.lire_marche()
+        self.brancher()
         self.assertEqual((self.g.n, self.g.pas), (10, .02))
         self.x.bouger("BTC-EUR", p * .77)  # sortie par le bas : sous 20 % environ, tout est vendu
         self.tour()
@@ -545,6 +604,7 @@ class Vote(unittest.TestCase):
         self.assertEqual((v["n"], [m[2] for m in v["moyennes"]], v["prix"]), (3, [True] * 3, 399))
         v = grille.voter(self.jours(300, lambda i: 400 - i))
         self.assertEqual(v["n"], 0)
+        self.assertAlmostEqual(v["chute"], 100 * (1 - 101 / 160))  # sous le plus haut des 60 derniers jours
         v = grille.voter(self.jours(300, lambda i: 100 + i if i < 270 else 330 - (i - 270) / 2))
         self.assertEqual((v["n"], [m[2] for m in v["moyennes"]]), (1, [False, False, True]))
 

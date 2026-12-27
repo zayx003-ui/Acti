@@ -239,10 +239,28 @@ class Robot:
         libre = self.lire_solde()
         if libre < somme:
             raise ValueError(f"Pas possible : {fr(libre)} € disponibles sur Revolut X pour {fr(somme)} € demandés")
-        g.allumer(somme, self.now(), DUREE_REEL)
+        elan = c.get("elan") is True
+        if elan and g.e["rythme"] != "calme":
+            raise ValueError("Commencer sans attendre : seulement avec environ 2 trades par jour")
+        g.allumer(somme, self.now(), DUREE_REEL, elan)
         self.noter(f"Grille allumée pour {DUREE_REEL} jours", "trade")
         self.prevenir(f"La grille est allumée pour {DUREE_REEL} jours", f"Elle joue avec {eu(somme)} au maximum. Tu peux tout arrêter quand tu veux.")
-        return "La grille est allumée"
+        return "La grille est allumée, elle commence sans attendre" if elan else "La grille est allumée"
+
+    def _c_grille_elan(self, c):
+        """Grille déjà allumée, qui attend le vote : elle peut commencer tout de suite. La page demande le mot de passe juste avant."""
+        g = self.grille
+        if not g.e["actif"]:
+            raise ValueError("La grille est éteinte. Allume-la d'abord")
+        if g.e["rythme"] != "calme":
+            raise ValueError("Commencer sans attendre : seulement avec environ 2 trades par jour")
+        l = [k for k, x in g.e["cases"].items() if x["etat"] == "repos" and not g.oui(k) and x["motif"] != "Prix sorti par le bas"]
+        if not l:
+            raise ValueError("Rien à lancer : la grille joue déjà, ou elle vient de couper une perte et attend le vote")
+        for k in l:
+            g.e["cases"][k]["elan"] = 1
+        self.noter("La grille commence sans attendre le vote", "trade")
+        return "La grille commence sans attendre"
 
     def _c_grille_prolonger(self, c):
         """Repousse l'extinction. N'allume jamais une grille éteinte."""

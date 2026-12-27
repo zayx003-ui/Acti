@@ -6,6 +6,8 @@ Prix et ordres **Revolut X** uniquement, en vrai argent. La grille est éteinte 
 
 **Trades par jour** : deux rythmes au choix, mesurés de 2018 à 2026 sur Bitcoin et Ether avec le vote. Environ 2 ordres par jour ouvert (± 35 %, étages de 4 %, pire baisse 28 %) ou environ 6 (± 20 %, étages de 2 %, pire baisse 31 %).
 
+**Commencer sans attendre** : au choix à l'allumage, au rythme calme seulement, pour une crypto tombée d'au moins 30 % en 60 jours. Si elle sort par le bas, ou dès que le vote dit oui, le vote reprend la main.
+
 **À l'écran** : une jauge par crypto, en pourcentage du prix de départ, avec ce qu'il faut de hausse pour vendre et de baisse pour acheter. Le prix à l'écran vient de Kraken, toutes les 10 secondes, car Revolut X n'autorise pas une page web à lire les siens ; le bot, lui, n'utilise que Revolut X.
 
 **PEPE** : la même grille avec 100 € inventés et les vrais prix (`virtuel.py`), sans le vote, à part. Elle ne parle jamais au vrai compte.
