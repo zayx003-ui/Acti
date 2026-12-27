@@ -347,7 +347,7 @@ class Commandes(Base):
             self.assertNotIn("__", sw)
             for f in [*(s / "js").glob("*"), s / "index.html"]:
                 self.assertIn(json.dumps(str(f.relative_to(s))), sw)
-            self.assertNotIn("donnees.json\", ', sw)
+            self.assertNotIn('"donnees.json"', sw)
 
     def test_resume_du_dimanche(self):
         self.x.now += (6 - time.gmtime(self.x.now / 1000).tm_wday) * S.JOUR

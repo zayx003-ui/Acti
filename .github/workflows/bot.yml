@@ -79,7 +79,7 @@ jobs:
         run: bash pousser_etat.sh travail/acti.enc
       - name: Donner les nouveaux chiffres sans attendre la publication de la page
         continue-on-error: true
-        run: bash pousser_etat.sh site/donnees.json direct donnees.json
+        run: bash pousser_direct.sh site/donnees.json
       - name: Laisser GitHub publier son README d'abord
         if: github.event_name == 'push'
         env:
