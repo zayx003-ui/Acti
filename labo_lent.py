@@ -26,6 +26,8 @@ REGLES = [
     ("record", "Bitcoin et Ether, record sur 55 jours", ("BTC", "ETH"), "record", 55, False),
     ("calme", "Moyenne de 200 jours, moins d'argent quand ça s'agite", ("BTC", "ETH"), "moyenne", 200, True),
 ]
+REGLES.append(("secours", "Moyenne de 100 jours, avec stop de secours à 20 %", ("BTC", "ETH"), "moyenne", 100, False))
+STOPS = {"secours": 0.20}  # la version du Mode lent réel
 CRITERES = [("gain", "Gagne sur les deux périodes, frais compris"), ("baisse", "Pire baisse au moins deux fois plus petite qu'en gardant"),
             ("regulier", "Meilleur gain pour le risque pris qu'en gardant"), ("hasard", "Mieux que 95 % des mêmes achats décalés au hasard")]
 
@@ -44,9 +46,9 @@ def telecharger(c, attendre=time.sleep):
     return [b[t] for t in sorted(b)]
 
 
-def positions(b, genre, n, calme):
+def positions(b, genre, n, calme, stop=None):
     """Part investie voulue à la clôture de chaque jour (0 à 1). La valeur i n'utilise que les jours 0..i."""
-    c, s, dedans = [x[4] for x in b], [], False
+    c, s, dedans, entree, bloque = [x[4] for x in b], [], False, None, False
     for i in range(len(b)):
         if i < n:
             s.append(0.0)
@@ -57,7 +59,14 @@ def positions(b, genre, n, calme):
         else:
             haut, bas = max(x[2] for x in b[i - n:i]), min(x[3] for x in b[i - 20:i])
             dedans = c[i] > haut or dedans and c[i] >= bas
-        part = 1.0 if dedans else 0.0
+        if stop:  # après un stop, on attend que la règle sorte puis revienne
+            if not dedans:
+                entree, bloque = None, False
+            elif entree is None and not bloque:
+                entree = c[i]
+            elif entree and b[i][3] <= entree * (1 - stop):
+                entree, bloque = None, True
+        part = 1.0 if dedans and not bloque else 0.0
         if part and calme:
             v = st.pstdev(math.log(c[k] / c[k - 1]) for k in range(i - 29, i + 1)) * math.sqrt(365)
             part = min(1.0, 0.4 / v) if v else 1.0
@@ -103,7 +112,7 @@ def etudier(prix, tirages=1000):
     lignes = []
     for ident, nom, cryptos, genre, duree, calme in REGLES:
         dd, tirage = [d[c] for c in cryptos], random.Random(GRAINE)
-        pos, plein = [positions(b, genre, duree, calme) for b in dd], [[1.0] * n for _ in dd]
+        pos, plein = [positions(b, genre, duree, calme, STOPS.get(ident)) for b in dd], [[1.0] * n for _ in dd]
         ligne = {"id": ident, "nom": nom, "periodes": {}}
         for per, x, z in (("reglage", a, coupe), ("verification", coupe, n), ("tout", a, n)):
             r, ordres = jouer(dd, pos, x, z)

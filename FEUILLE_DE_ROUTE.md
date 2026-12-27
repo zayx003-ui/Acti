@@ -30,3 +30,4 @@ Si aucune règle ne passe, le dire et ne rien changer.
 - Étapes 1 et 2 faites. Aucune des 7 règles rapides ne passe : la Garde bloque les achats réels (`preuve`), la simulation continue.
 - Règles lentes (Bitcoin et Ether) : moyenne de 100 jours et record sur 55 jours passent les quatre contrôles propres aux règles lentes, sur des prix Binance 2018-2026. Elles tournent en direct avec de l'argent inventé (`lent.py`).
 - Prochaine décision : pas avant trois mois d'essai en direct, et seulement avec l'accord du propriétaire.
+- Le propriétaire a demandé un essai réel à 2 € : Mode actif et Mode lent livrés éteints en réel, 5 € au maximum, un seul à la fois, stop posé dès l'achat, allumage par mot de passe. Les cinq variantes du Mode actif perdent au Labo : c'est un essai, pas une règle prouvée.

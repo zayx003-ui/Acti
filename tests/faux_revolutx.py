@@ -59,7 +59,8 @@ class Bourse:
             if genre == "tpsl":
                 s[0] -= q
                 s[1] += q
-                o["take_profit"] = {**x["take_profit"], "type": "market"}
+                if x.get("take_profit"):
+                    o["take_profit"] = {**x["take_profit"], "type": "market"}
                 o["stop_loss"] = {**x["stop_loss"], "type": "market"}
             else:
                 s[0] -= q
@@ -82,14 +83,14 @@ class Bourse:
         for o in list(self.ordres.values()):
             if o["type"] != "tpsl" or o["status"] != "new" or o["symbol"].replace("/", "-") != p:
                 continue
-            c = "take_profit" if prix >= float(o["take_profit"]["trigger_price"]) else \
+            c = "take_profit" if o.get("take_profit") and prix >= float(o["take_profit"]["trigger_price"]) else \
                 "stop_loss" if prix <= float(o["stop_loss"]["trigger_price"]) else None
             if c:
                 q = D(o["quantity"])
                 self._s(p.split("-")[0])[1] -= q
                 e = {**o, "id": str(uuid.uuid4()), "client_order_id": str(uuid.uuid4()), "type": "market",
                      "triggered_by": {"reason": c, c: o[c]}, "created_date": self.now}
-                e.pop("take_profit"), e.pop("stop_loss")
+                e.pop("take_profit", None), e.pop("stop_loss")
                 self._executer(e, q, D(str(prix)) * D("0.9998"))
                 self.ordres[e["id"]] = e
                 o.update(status="filled", updated_date=self.now)

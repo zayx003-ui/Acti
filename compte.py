@@ -206,7 +206,9 @@ class RevolutXReel:
             self.attendre(1)
         if q <= 0:
             raise ErreurAPI("Aucune crypto à protéger")
-        stop, but = _arrondi(pos["stop"], infos["pas_prix"]), _arrondi(pos["objectif"], infos["pas_prix"], ROUND_UP)
+        stop = _arrondi(pos["stop"], infos["pas_prix"])
+        but = _arrondi(pos["objectif"], infos["pas_prix"], ROUND_UP) if pos["objectif"] < SANS_OBJECTIF else None
+        ordre = {"base_size": _txt(q), "stop_loss": {"trigger_price": _txt(stop)}, **({"take_profit": {"trigger_price": _txt(but)}} if but else {})}
         for o in self.p.ordres(pos["paire"], infos["now"]):  # déjà posée lors d'un passage interrompu ?
             if o.get("client_order_id") in pos["protections"] and o["status"] not in FINIS:
                 return o["id"]
@@ -215,9 +217,7 @@ class RevolutXReel:
             cid = _id(pos["id"], "protection", len(pos["protections"]))
             pos["protections"].append(cid)
             try:
-                o = self._placer(cid, pos["paire"], "sell", {"tpsl": {
-                    "base_size": _txt(q), "take_profit": {"trigger_price": _txt(but)},
-                    "stop_loss": {"trigger_price": _txt(stop)}}}, infos["now"])
+                o = self._placer(cid, pos["paire"], "sell", {"tpsl": ordre}, infos["now"])
                 for _ in range(5):
                     if o["status"] != "pending_new":
                         break
@@ -226,7 +226,7 @@ class RevolutXReel:
                 bon = (o["status"] not in ("cancelled", "rejected", "pending_new")
                        and Decimal(o["quantity"]) == q
                        and Decimal((o.get("stop_loss") or {}).get("trigger_price", "0")) == stop
-                       and Decimal((o.get("take_profit") or {}).get("trigger_price", "0")) == but)
+                       and Decimal((o.get("take_profit") or {}).get("trigger_price") or "0") == (but or 0))
                 if bon:
                     return o["id"]
                 derniere = ErreurAPI(f"Protection non conforme ({o['status']})")
@@ -315,8 +315,13 @@ def neuf(somme, now, partie=1):
             "actif": False, "raison": "", "expire": None, "debut": now, "partie": partie, "vu": now}
 
 
+SANS_OBJECTIF = 1e15  # au-delà, la position n'a pas d'objectif : seulement un stop
+
+
 class Compte:
     """Applique les règles à un portefeuille. `e` est son état, enregistré entre deux passages."""
+
+    duree = 96  # heures avant vente automatique ; None : jamais
 
     def __init__(self, nom, e, courtier, reglages, noter, prevenir, enregistrer=lambda: None):
         self.nom, self.e, self.c, self.r = nom, e, courtier, reglages
@@ -358,8 +363,8 @@ class Compte:
             elif not p.get("protection"):
                 self._proteger(p, i)
         p = e["position"]
-        if p and (p.get("a_vendre") or now - p["entree"] > 96 * HEURE):
-            self.vendre(p.get("a_vendre") or "Durée maximale atteinte (4 jours)", now, infos)
+        if p and (p.get("a_vendre") or self.duree and now - p["entree"] > self.duree * HEURE):
+            self.vendre(p.get("a_vendre") or f"Durée maximale atteinte ({self.duree // 24} jours)", now, infos)
         e["vu"] = now
         v = self.valeur()
         if e["actif"] and v <= e["somme"] * (1 - self.r["perte_totale"] / 100):
@@ -436,8 +441,9 @@ class Compte:
         self.noter(f"{self.nom} : ACHAT {p['paire']}, {p['paye']:.2f} € à {p['entree_prix']:.6g}", "trade")
         if self._proteger(p, i):
             self.prevenir(f"🛒 {self.nom} : j'ai acheté {p['paire'].split('-')[0]}",
-                          f"{eu(p['paye'])} misés à {px(p['entree_prix'])}. Je vends à {px(p['objectif'])} si ça monte ({pc(100 * n['objectif_rel'])}), "
-                          f"ou à {px(p['stop'])} si ça baisse ({pc(-100 * n['stop_rel'])}).", genre="achat", paire=p["paire"])
+                          f"{eu(p['paye'])} misés à {px(p['entree_prix'])}. "
+                          + (f"Je vends à {px(p['objectif'])} si ça monte ({pc(100 * n['objectif_rel'])}), ou" if p["objectif"] < SANS_OBJECTIF else "Je garde tant que ça monte. Stop de secours :")
+                          + f" à {px(p['stop'])} si ça baisse ({pc(-100 * n['stop_rel'])}).", genre="achat", paire=p["paire"])
         self.enregistrer()
 
     def _proteger(self, p, i):
