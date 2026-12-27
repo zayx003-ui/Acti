@@ -17,3 +17,6 @@
 .intel{margin-top:14px}.intel h2{margin:28px 0 8px}.intel .carte+h2{margin-top:26px}.intel .n{white-space:nowrap}.intel>.petit.doux{margin-top:12px}.intel .liste>.prot{display:grid;grid-template-columns:10px minmax(0,1fr) auto;justify-content:start;text-align:left}
 .intel .liste button .ligne{gap:12px;align-items:start}.intel .liste button .ligne>:first-child{flex:1;min-width:0}.intel .liste button .ligne>:last-child{flex:none}
 .intel .carte .gros{font-size:30px;line-height:1.2;overflow-wrap:normal}
+.tpos{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center}.tpos small{display:block}.tpos .n{text-align:right}.tpx{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:14px;align-items:center;margin:14px 0 4px}.tpx b{font-size:24px;letter-spacing:-.02em;display:block}.intel h3{margin:18px 0 8px}
+.intel .liste .tpos .vend{width:auto;padding:0 16px;min-height:44px;border-radius:12px;background:var(--haut);text-align:center}.tdet{grid-column:1/-1}.intel .somme+.puces{margin-top:10px}
+.tpos .cr .petit,.tdet{white-space:nowrap}.tdet{overflow:hidden;text-overflow:ellipsis;font-size:13px}

@@ -30,6 +30,7 @@ import controle
 import garde
 import ia
 import lent
+import manuel
 import memoire
 import strategie as S
 from compte import PLAFOND, Compte, RevolutXReel, Virtuel, eu, neuf, pc, px
@@ -321,6 +322,38 @@ class Robot:
         self.e["silence"] = bool(c["actif"])
         return "Silence de 22 h à 8 h activé, sauf urgence" if self.e["silence"] else "Silence la nuit coupé"
 
+    def _main(self):
+        """Le compte « Trader » : argent inventé, ordres décidés par la personne."""
+        if not self.prix:
+            self.lire_marche()
+        return self.e.get("main") or self.e.setdefault("main", manuel.neuf(manuel.DEPART, self.now()))
+
+    def _c_main_achat(self, c):
+        if c["paire"] not in [f"{u}-EUR" for u in UNIVERS]:
+            raise ValueError("Crypto inconnue")
+        p = manuel.acheter(self._main(), self.courtier_sim, c["paire"], c["montant"], c.get("stop"), c.get("objectif"), self.prix, self.now())
+        return f"Acheté : {p['paire'].split('-')[0]} à {px(p['entree_prix'])}"
+
+    def _c_main_vente(self, c):
+        t = manuel.vendre(self._main(), self.courtier_sim, c["position"], self.now())
+        return f"Vendu : {t['paire'].split('-')[0]}, {pc(100 * t['pnl'] / t['paye'])}"
+
+    def _c_main_neuf(self, c):
+        self.e["main"] = manuel.neuf(manuel.nombre(c["montant"], 10, SIM_MAX, "Argent virtuel"), self.now())
+        return "C'est reparti avec ton argent virtuel"
+
+    def essai_main(self):
+        m = self.e.get("main")
+        if not m:
+            return
+        try:
+            for t in manuel.surveiller(m, self.courtier_sim, self.prix, self.now(), self.e["taker"] / 100):
+                self.prevenir(f"{'✅' if t['pnl'] > 0 else '🔻'} Trader : {t['paire'].split('-')[0]} vendu, {pc(100 * t['pnl'] / t['paye'])}",
+                              f"{'Ton objectif est touché' if t['motif'] == 'Objectif atteint' else 'Ton stop a joué'}. Argent virtuel : {eu(t['pnl'], True)}.",
+                              genre="gain" if t["pnl"] > 0 else "perte", paire=t["paire"])
+        except Exception as err:
+            self.panne("Trader", err)
+
     def _c_preuve(self, c):
         """Protection du réel : attendre qu'une règle soit prouvée. La retirer demande le mot de passe dans la page."""
         self.e["reglages"]["preuve"] = bool(c["actif"])
@@ -566,6 +599,7 @@ class Robot:
         if self.e["test"]["etat"] in ("vide", "demande"):
             self.tester()
         self.essai_lent()
+        self.essai_main()
         self.resumer()
         self.annoncer()
         self.lire_actus()
@@ -793,7 +827,7 @@ class Robot:
                             "h": self.e.get("courbes", {}).get(p), "sig": self.e.get("signaux", {}).get(p),
                             "att": self.e.get("attentes", {}).get(p)} for p in self.infos],
                 "memoire": self.e.get("memoire", [])[-250:][::-1], "bilan_memoire": memoire.resume(self.e), "douteuses": {p: r for p, r in self.e.get("donnees", {}).items() if r},
-                "version": S.VERSION, "lent": lent.vue(self.e, self.prix), "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
+                "version": S.VERSION, "lent": lent.vue(self.e, self.prix), "main": manuel.vue(self.e.get("main"), self.prix, self.e["taker"] / 100), "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
                 "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "duree": DUREE_REEL, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
