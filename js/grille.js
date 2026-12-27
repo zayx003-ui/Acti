@@ -5,7 +5,7 @@ window.GRILLE = (() => {
   const choisir = k => { choix = k; try { localStorage.setItem('acti.grille', k); } catch { /* sans mémoire */ } };
   const bot = k => { const m = S.marche.find(x => x.paire === k + '-EUR'); return m?.bid ? (m.bid + (m.ask || m.bid)) / 2 : S.grille.cases[k]?.bid || S.essai?.cases[k]?.bid || null; }, prixDe = (S, k) => window.DIRECT?.prix(k) || bot(k);
   /* Somme minimum pour ces cryptos : l'argent est partagé à parts égales, donc la plus exigeante décide. */
-  const mini = (S, l) => l.length * Math.max(0, ...l.map(k => S.grille.possibles[k] || 0));
+  const mini = (S, l, r = S.grille.rythme) => l.length * Math.max(0, ...l.map(k => S.grille.rythmes[r]?.mini[k] || 0));
   const court = x => x.toLocaleString('fr-FR', { maximumSignificantDigits: x >= 1000 ? 5 : x < .001 ? 3 : 4 });
 
   /* La jauge : une ligne, le départ, et où on est. Tout en pourcentage du prix de départ. */

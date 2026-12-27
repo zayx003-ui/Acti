@@ -22,8 +22,12 @@ CRYPTOS = ("BTC", "ETH")   # au départ
 # BNB la passait aussi, mais son écart achat-vente dépasse presque toujours la limite de la Garde.
 POSSIBLES = {"BTC": "Bitcoin", "ETH": "Ether", "ADA": "Cardano", "LINK": "Chainlink", "XLM": "Stellar", "ALGO": "Algorand"}
 NOMS = {**POSSIBLES, "PEPE": "Pepe"}
-ZONE, PAS = 0.35, 0.04
-N = round(ZONE / PAS)      # étages au-dessus du départ, et autant en dessous
+# Zone, taille d'un étage, et ordres par jour ouvert mesurés de 2018 à 2026 sur Bitcoin et Ether avec le vote. Pire baisse et gain (début, fin) du même test.
+# « vif » ne sert qu'à l'essai en argent virtuel.
+RYTHMES = {"calme": {"zone": 0.35, "pas": 0.04, "ordres": 1.6, "baisse": 28, "gain": [242, 58]},
+           "actif": {"zone": 0.20, "pas": 0.02, "ordres": 5.7, "baisse": 31, "gain": [168, 64]},
+           "vif": {"zone": 0.35, "pas": 0.02}}
+AU_CHOIX = ("calme", "actif")
 MINI = 0.10                # € : plus petit ordre accepté par Revolut X
 OUI = 2                    # moyennes sur trois qui doivent dire oui
 MOYENNES = (50, 100, 200)
@@ -34,8 +38,13 @@ def _case(cash):
     return {"cash": cash, "etat": "repos", "motif": "", "attend": "", "n": 0, "nv": 0, "niv": [], "mise": 0.0, "et": [], "bid": 0.0, "depart": None, "vente": None, "debut": None, "avant": cash}
 
 
-def neuve(somme, now, partie=0, cryptos=CRYPTOS):
-    return {"actif": False, "raison": "", "expire": None, "rappel": False, "somme": somme, "debut": now, "partie": partie, "trades": [], "mvts": [], "courbe": [[now, somme]],
+def etages(rythme):
+    """Étages au-dessus du départ, et autant en dessous."""
+    return round(RYTHMES[rythme]["zone"] / RYTHMES[rythme]["pas"])
+
+
+def neuve(somme, now, partie=0, cryptos=CRYPTOS, rythme="calme"):
+    return {"actif": False, "rythme": rythme, "raison": "", "expire": None, "rappel": False, "somme": somme, "debut": now, "partie": partie, "trades": [], "mvts": [], "courbe": [[now, somme]],
             "ordres": 0, "votes": {}, "cases": {k: _case(somme / len(cryptos)) for k in cryptos}}
 
 
@@ -63,10 +72,19 @@ class Grille:
         self.e, self.r, self.c, self.taker, self.vote = e, reglages, courtier, taker, vote
         if "jour" in e["votes"]:  # première version : un seul jour pour toutes
             e["votes"] = {}
+        e.setdefault("rythme", "calme")
         self.noter, self.prevenir, self.enregistrer = noter, prevenir, enregistrer
         self.faits, self.bids = [], {k: c["bid"] for k, c in e["cases"].items()}
 
     # ------------------------------------------------------------ état
+    @property
+    def pas(self):
+        return RYTHMES[self.e["rythme"]]["pas"]
+
+    @property
+    def n(self):
+        return etages(self.e["rythme"])
+
     def valeur_case(self, c):
         return c["cash"] + sum(x["q"] for x in c["et"]) * c["bid"] * (1 - self.taker / 100)
 
@@ -80,18 +98,20 @@ class Grille:
     def oui(self, k):
         return not self.vote or self.e["votes"].get(k, {}).get("n", 0) >= OUI
 
-    def plancher(self, k, i):
+    def plancher(self, k, i, rythme=None):
         """Plus petit ordre accepté pour cette crypto, en euros. Le minimum et l'arrondi en crypto pèsent surtout sur l'étage le plus haut."""
-        haut = self.bids.get(k, 0) * (1 + PAS) ** N
+        rythme = rythme or self.e["rythme"]
+        haut = self.bids.get(k, 0) * (1 + RYTHMES[rythme]["pas"]) ** etages(rythme)
         return max(MINI, i.get("min_devise") or 0, (i.get("min") or 0) * haut) + float(i.get("pas") or 0) * haut
 
     def minimum(self, infos=None, cryptos=None):
         """Somme la plus petite possible : un ordre minimum par étage, avec un peu de marge. L'argent est partagé à parts égales."""
         l = cryptos or list(self.e["cases"])
-        return max(self.plancher(k, (infos or {}).get(f"{k}-EUR", {})) for k in l) * 1.03 * 2 * N * len(l)
+        return max(self.plancher(k, (infos or {}).get(f"{k}-EUR", {})) for k in l) * 1.03 * 2 * self.n * len(l)
 
-    def choisir(self, cryptos, somme=None):
-        """Grille éteinte seulement : change les cryptos, ou la somme si elle n'a encore jamais joué."""
+    def choisir(self, cryptos, somme=None, rythme=None):
+        """Grille éteinte seulement : change les cryptos, le rythme, ou la somme si elle n'a encore jamais joué."""
+        self.e["rythme"] = rythme or self.e["rythme"]
         e, total = self.e, self.valeur() if somme is None or self.e["trades"] else somme
         if somme is not None and not e["trades"]:
             e.update(somme=somme, courbe=[[e["courbe"][0][0], somme]])
@@ -187,7 +207,7 @@ class Grille:
         if c["etat"] == "marche":
             self._relever(k, c, paire, now)
             motif = (self.e["raison"] or "Arrêt") if not self.e["actif"] else "Le vote dit non" if not veut else \
-                "Prix sorti par le bas" if t["bid"] < c["niv"][0] * (1 - PAS) else \
+                "Prix sorti par le bas" if t["bid"] < c["niv"][0] * (1 - self.pas) else \
                 "Prix sorti par le haut" if t["bid"] > c["niv"][-1] and not any(x["q"] for x in c["et"]) else ""
             if motif:
                 c["etat"], c["motif"] = "ferme", motif
@@ -212,19 +232,19 @@ class Grille:
             total = sum(x["cash"] for x in libres)
             for x in libres:
                 x["cash"] = total / len(libres)
-        c["mise"] = c["cash"] / (2 * N)
+        c["mise"] = c["cash"] / (2 * self.n)
         if c["mise"] < self.plancher(k, i) * 1.01:
-            c["attend"] = f"Somme trop petite : il faut {fr(self.plancher(k, i) * 1.03 * 2 * N)} € par crypto"
+            c["attend"] = f"Somme trop petite : il faut {fr(self.plancher(k, i) * 1.03 * 2 * self.n)} € par crypto"
             return
         libre = self.c.p.soldes().get("EUR", {}).get("libre", 0)
         if libre < c["cash"]:
             raise ErreurAPI(f"il manque {fr(c['cash'] - libre)} € libres sur Revolut X pour ouvrir la grille")
         milieu = (t["bid"] + t["ask"]) / 2
-        c["niv"] = [milieu * (1 + PAS) ** j for j in range(-N, N + 1)]
-        c["et"] = [{"q": 0.0, "paye": 0.0, "t": now, "s": 0, "ordre": None} for _ in range(2 * N)]
+        c["niv"] = [milieu * (1 + self.pas) ** j for j in range(-self.n, self.n + 1)]
+        c["et"] = [{"q": 0.0, "paye": 0.0, "t": now, "s": 0, "ordre": None} for _ in range(2 * self.n)]
         c["n"] += 1
         prix_max = _arrondi(t["ask"] * (1 + GLISSE_MAX), i["pas_prix"], ROUND_UP)
-        c["depart"] = {"cid": _id("grille", e["debut"], paire, c["n"], "depart"), "q": _txt(_arrondi(N * c["mise"] / float(prix_max), i["pas"])), "prix": _txt(prix_max), "t": now}
+        c["depart"] = {"cid": _id("grille", e["debut"], paire, c["n"], "depart"), "q": _txt(_arrondi(self.n * c["mise"] / float(prix_max), i["pas"])), "prix": _txt(prix_max), "t": now}
         c.update(etat="ouvre", motif="", debut=now, avant=c["cash"])
         try:
             self.enregistrer()  # sauvegardé AVANT le premier ordre
@@ -260,9 +280,9 @@ class Grille:
             self._refermer_vide(c)
             c["attend"] = "Aucun vendeur au bon prix, nouvel essai au prochain passage"
             return
-        pleins, now, pas = max(1, min(N, round(a["paye"] / c["mise"]))), i["now"], Decimal(str(i["pas"]))
+        pleins, now, pas = max(1, min(self.n, round(a["paye"] / c["mise"]))), i["now"], Decimal(str(i["pas"]))
         parts, reste = divmod(int(_arrondi(a["quantite"], i["pas"]) / pas), pleins)
-        for j, x in enumerate(c["et"][N:N + pleins]):
+        for j, x in enumerate(c["et"][self.n:self.n + pleins]):
             q = float((parts + (j < reste)) * pas)
             x.update(q=q, paye=a["paye"] * q / a["quantite"], t=now)
         c["cash"] -= a["paye"]
@@ -447,7 +467,7 @@ class Grille:
                 self.prevenir(f"{nom} : tout est vendu", f"{fin[0]}. Résultat de cette grille : {eu(fin[1], True)}, frais compris. {ou}", genre="gain" if fin[1] > 0 else "perte",
                               paire=f"{k}-EUR", urgent=not self.e["actif"])
             if any(f == "ouverte" for f, _ in l):
-                self.prevenir(f"{nom} : la grille est ouverte", f"{N} étages achetés au prix du moment, {N} ordres d'achat plus bas. Chaque étage est revendu {pc(100 * PAS)} plus haut.", genre="achat", paire=f"{k}-EUR")
+                self.prevenir(f"{nom} : la grille est ouverte", f"{self.n} étages achetés au prix du moment, {self.n} ordres d'achat plus bas. Chaque étage est revendu {pc(100 * self.pas)} plus haut.", genre="achat", paire=f"{k}-EUR")
             elif not fin:
                 a, v = sum(f == "achat" for f, _ in l), [x for f, x in l if f == "vente"]
                 titre = " et ".join(x for x in (s(a, "achat") if a else "", s(len(v), "vente") if v else "") if x)
@@ -461,5 +481,10 @@ class Grille:
         for k, c in e["cases"].items():
             cases[k] = {"etat": c["etat"], "attend": c["attend"], "motif": c["motif"], "bid": c["bid"], "valeur": self.valeur_case(c), "debut": c["debut"], "gain": self.valeur_case(c) - c["avant"] if c["et"] else None,
                         "niveaux": [float(f"{x:.7g}") for x in c["niv"]], "etages": [{"plein": x["q"] > 0, "ordre": x["ordre"]["sens"] if x["ordre"] and x["ordre"]["id"] else None} for x in c["et"]]}
-        return {"cases": cases, "votes": e["votes"], "oui": OUI, "n": N, "pas": 100 * PAS, "zone": 100 * ZONE, "mvts": e["mvts"][::-1][:80], "ordres": e["ordres"], "minimum": self.minimum(infos), "noms": NOMS,
-                "possibles": {k: self.plancher(k, (infos or {}).get(f"{k}-EUR", {})) * 1.03 * 2 * N for k in POSSIBLES if not infos or f"{k}-EUR" in infos} if self.vote else {}}
+        return {"cases": cases, "votes": e["votes"], "oui": OUI, "n": self.n, "pas": 100 * self.pas, "zone": 100 * RYTHMES[e["rythme"]]["zone"], "mvts": e["mvts"][::-1][:80], "ordres": e["ordres"], "minimum": self.minimum(infos), "noms": NOMS,
+                "rythme": e["rythme"], "possibles": self.minis(infos, e["rythme"]),
+                "rythmes": {r: {**RYTHMES[r], "pas": 100 * RYTHMES[r]["pas"], "n": etages(r), "mini": self.minis(infos, r)} for r in AU_CHOIX} if self.vote else {}}
+
+    def minis(self, infos, rythme):
+        """Somme minimum pour chaque crypto que le propriétaire peut cocher."""
+        return {k: self.plancher(k, (infos or {}).get(f"{k}-EUR", {}), rythme) * 1.03 * 2 * etages(rythme) for k in POSSIBLES if not infos or f"{k}-EUR" in infos} if self.vote else {}

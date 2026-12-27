@@ -50,7 +50,7 @@ PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
 FORT = 8  # % en 24 h : au-delà, on prévient
 BORNES = {"somme": (4, PLAFOND, "Somme"), "perte_totale": (10, 60, "Perte totale")}
-DEPART = {"somme": 5, "perte_totale": 25, "cryptos": list(CLASSIQUES), "grille": list(grille.CRYPTOS)}
+DEPART = {"somme": 5, "perte_totale": 25, "cryptos": list(CLASSIQUES), "grille": list(grille.CRYPTOS), "rythme": "calme"}
 FOLLE, INVENTE = "PEPE", 100.0  # la grille en argent virtuel : une crypto très agitée, 100 € inventés
 NOTE = {**S.DEFAUT, **S.PROFILS["equilibre"]}  # réglage unique de la note sur 100, qui n'est plus qu'une information
 
@@ -103,7 +103,7 @@ class Robot:
         self.poches = poche.Poches(self.e, courtier, self.noter, self.prevenir, sauver)
         self.poches.retirer()
         self.grille = grille.Grille(self.e["grille"], self.e["reglages"], courtier, self.noter, self.prevenir, sauver, self.e["taker"])
-        if not self.e.get("essai"):
+        if "rythme" not in (self.e.get("essai") or {}).get("grille", {}):  # la première version, à 4 %, repart à zéro
             self._essai_neuf(now)
         self._brancher_essai()
 
@@ -116,7 +116,7 @@ class Robot:
         self.essai = grille.Grille(x["grille"], {"perte_totale": 99}, faux, muet, muet, muet, self.e["taker"], vote=False)
 
     def _essai_neuf(self, now):
-        g = grille.neuve(INVENTE, now, cryptos=(FOLLE,))
+        g = grille.neuve(INVENTE, now, cryptos=(FOLLE,), rythme="vif")
         g["actif"] = True
         self.e["essai"] = {"compte": virtuel.neuf(INVENTE, now), "grille": g}
 
@@ -132,7 +132,7 @@ class Robot:
         e["reglages"]["grille"] = [k for k in grille.POSSIBLES if k in e["reglages"]["grille"]] or list(grille.CRYPTOS)
         e["reglages"]["perte_totale"] = max(e["reglages"]["perte_totale"], BORNES["perte_totale"][0])
         if "grille" not in e:
-            e["grille"] = grille.neuve(e["reglages"]["somme"], now, e["reel"]["partie"], e["reglages"]["grille"])
+            e["grille"] = grille.neuve(e["reglages"]["somme"], now, e["reel"]["partie"], e["reglages"]["grille"], e["reglages"]["rythme"])
             if e["reel"]["actif"]:
                 e["reel"].update(actif=False, raison="Remplacée par la grille")
                 self.noter("L'ancienne règle n'achète plus : la grille la remplace. Elle attend que tu l'allumes.", "alerte")
@@ -188,11 +188,15 @@ class Robot:
             r["grille"] = [c for c in grille.POSSIBLES if c in n["grille"]]
             if not r["grille"]:
                 raise ValueError("Il faut au moins une crypto dans la grille")
+        if "rythme" in n:
+            if n["rythme"] not in grille.AU_CHOIX:
+                raise ValueError("Rythme inconnu")
+            r["rythme"] = n["rythme"]
         g, avant = self.grille, self.e["reglages"]
-        if r["somme"] != avant["somme"] or r["grille"] != avant["grille"]:
+        if any(r[k] != avant[k] for k in ("somme", "grille", "rythme")):
             if g.e["actif"] or g.occupee():
-                raise ValueError("Arrête d'abord la grille pour changer sa somme ou ses cryptos")
-            g.choisir(r["grille"], r["somme"])
+                raise ValueError("Arrête d'abord la grille pour changer sa somme, ses cryptos ou son rythme")
+            g.choisir(r["grille"], r["somme"], r["rythme"])
         self.e["reglages"].update(r)
         self.noter("Réglages enregistrés")
         return "Réglages enregistrés"

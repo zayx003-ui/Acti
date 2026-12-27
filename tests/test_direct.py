@@ -81,7 +81,7 @@ class Direct(Base):
         self.assertEqual((self.g.e["actif"], self.r.e["reel"]["actif"], self.achats()), (False, False, []))
         self.assertIn("remplace", self.r.e["notif"]["liste"][0]["titre"])
         self.assertFalse({"sim", "lent", "main", "memoire", "somme_sim"} & set(self.r.e))
-        self.assertEqual(set(self.r.e["reglages"]), {"somme", "perte_totale", "cryptos", "grille"})
+        self.assertEqual(set(self.r.e["reglages"]), {"somme", "perte_totale", "cryptos", "grille", "rythme"})
         self.assertEqual(list(self.r.e["buts"]), ["reel"])
         self.assertNotIn("simul", json.dumps(self.r.vue(), ensure_ascii=False).lower())
         self.assertEqual(self.g.e["votes"], {k: {"jour": self.x.now // J, "n": n} for k, n in self.n.items()})
@@ -445,6 +445,30 @@ class Direct(Base):
         self.r = self.robot(json.loads(json.dumps(self.r.e)))
         self.assertEqual(list(self.g.e["cases"]), ["ETH"])
 
+    # ---------------------------------------------------------------- plus de trades par jour
+    def test_rythme_actif(self):
+        self.assertFalse(self.dire("regler", reglages={"rythme": "vif"})["ok"])  # réservé à l'argent virtuel
+        self.assertTrue(self.dire("regler", reglages={"rythme": "actif", "grille": ["BTC"], "somme": 10})["ok"])
+        self.assertAlmostEqual(self.g.minimum(self.r.infos), 2.07, delta=.05)
+        self.allumer()
+        p = self.r.prix["BTC-EUR"]["bid"]
+        self.tour()
+        c = self.g.e["cases"]["BTC"]
+        self.assertEqual((len(c["et"]), len(self.actifs()), self.r.probleme), (20, 20, ""))
+        self.assertAlmostEqual(c["niv"][11] / c["niv"][10], 1.02)
+        self.assertFalse(self.dire("regler", reglages={"rythme": "calme"})["ok"])  # pas pendant qu'elle joue
+        self.x.bouger("BTC-EUR", p * 1.03)
+        self.tour(2)
+        self.assertEqual(sum(m[2] == "vente" for m in self.g.e["mvts"]), 1)
+        self.r = self.robot(json.loads(json.dumps(self.r.e)))
+        self.r.lire_marche()
+        self.assertEqual((self.g.n, self.g.pas), (10, .02))
+        self.x.bouger("BTC-EUR", p * .77)  # sortie par le bas : sous 20 % environ, tout est vendu
+        self.tour()
+        self.assertIn("Prix sorti par le bas", json.dumps(self.r.e["grille"], ensure_ascii=False))
+        v = json.loads(json.dumps(self.r.vue(), allow_nan=False))["grille"]
+        self.assertEqual((v["rythme"], v["n"], round(v["pas"]), sorted(v["rythmes"])), ("actif", 10, 2, ["actif", "calme"]))
+
     # ---------------------------------------------------------------- argent virtuel
     def test_pepe_virtuel_ne_touche_jamais_au_vrai_compte(self):
         self.x.b["PEPE-EUR"] = [[z[0], *[y * 1e-10 for y in z[1:5]], z[5]] for z in self.x.b["BTC-EUR"]]
@@ -452,12 +476,12 @@ class Direct(Base):
         self.x.px, px = lambda k: D(repr(self.x.force[k])) if k == "PEPE-EUR" else px(k), self.x.px
         self.r.lire_marche()
         self.r.infos["PEPE-EUR"]["pas"], self.r.infos["PEPE-EUR"]["pas_prix"] = "1", "0.0000000001"
-        r, labo = random.Random(5), L.Grille(.35, .04, "stop", .0002)
+        r, labo = random.Random(5), L.Grille(.35, .02, "stop", .0002)
         labo.ouvrir(p)
         self.r.faire_essai()
         self.assertEqual(self.r.e["erreurs"], {})
         e = self.r.essai
-        self.assertEqual(sum(o["status"] == "new" for o in self.r.faux_compte.e["ordres"].values()), 18)
+        self.assertEqual(sum(o["status"] == "new" for o in self.r.faux_compte.e["ordres"].values()), 36)
         for i in range(200):
             o, p = p, p * (1 + r.gauss(0, .02))
             labo.bougie(o, max(o, p), min(o, p), p)
