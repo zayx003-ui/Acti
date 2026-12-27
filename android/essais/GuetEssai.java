@@ -16,6 +16,7 @@ public class GuetEssai {
         ok(!Guet.touche(true, 100, 0, 0, 0) && !Guet.touche(false, 100, 0, 0, 0), "prix absent : jamais d'alerte");
         ok(Math.abs(Guet.distance(true, 104, 100) - 4) < 1e-9 && Math.abs(Guet.distance(false, 96, 100) - 4) < 1e-9 && Guet.distance(true, 90, 100) == 0, "distance");
         ok(Guet.pause(.1) == 15_000 && Guet.pause(.7) == 30_000 && Guet.pause(3) == 60_000, "pause");
+        ok(Math.abs(Guet.gain(2.5, 2.6, 0, 5) - 2) < 1e-9 && Guet.gain(2.5, 2.5, .09, 5) < 0 && Guet.gain(1, 1, 0, 0) == 0, "gain");
         ok(Guet.silence(true, 23) && Guet.silence(true, 7) && !Guet.silence(true, 8) && !Guet.silence(false, 23), "silence");
         ok("XBT".equals(Guet.kraken("BTC")) && "ETH".equals(Guet.kraken("ETH")), "noms Kraken");
         System.out.println("Suivi en direct : calculs vérifiés");

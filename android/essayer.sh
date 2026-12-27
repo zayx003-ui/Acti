@@ -23,7 +23,7 @@ if adb root > /dev/null 2>&1; then
 <map>
     <boolean name="direct" value="true" />
     <long name="widget_t" value="1" />
-    <string name="widget">{&quot;silence&quot;:false,&quot;guet&quot;:[{&quot;k&quot;:&quot;BTC&quot;,&quot;n&quot;:&quot;Bitcoin&quot;,&quot;o&quot;:[[&quot;v&quot;,2],[&quot;a&quot;,1]]},{&quot;k&quot;:&quot;ETH&quot;,&quot;n&quot;:&quot;Ether&quot;,&quot;o&quot;:[[&quot;a&quot;,1]]}]}</string>
+    <string name="widget">{&quot;silence&quot;:false,&quot;somme&quot;:5,&quot;reste&quot;:0,&quot;frais&quot;:0.09,&quot;guet&quot;:[{&quot;k&quot;:&quot;BTC&quot;,&quot;n&quot;:&quot;Bitcoin&quot;,&quot;d&quot;:40000,&quot;q&quot;:0,&quot;e&quot;:2.55,&quot;o&quot;:[[&quot;v&quot;,2],[&quot;a&quot;,1]]},{&quot;k&quot;:&quot;ETH&quot;,&quot;n&quot;:&quot;Ether&quot;,&quot;d&quot;:1000,&quot;q&quot;:0,&quot;e&quot;:2.55,&quot;o&quot;:[[&quot;a&quot;,1]]}]}</string>
 </map>
 XML
   adb push /tmp/acti.xml /data/data/fr.acti.bot/shared_prefs/acti.xml > /dev/null
@@ -37,7 +37,8 @@ XML
   adb shell dumpsys notification --noredact > /tmp/notifs.txt
   grep -q 'Bitcoin est monté à 2,00' /tmp/notifs.txt
   if grep -q 'Ether est' /tmp/notifs.txt; then echo "alerte de trop"; exit 1; fi
-  grep -o 'Bitcoin [0-9][^:]*: vend[^)]*' /tmp/notifs.txt | head -1
+  grep -q 'Ta grille : +2,0' /tmp/notifs.txt
+  grep -E 'android.(title|text|bigText)=' /tmp/notifs.txt | grep -E 'grille|Bitcoin|Ether' | sort -u | head -8
   adb shell input keyevent 26  # écran éteint : le suivi continue
   sleep 70
   adb shell dumpsys activity services fr.acti.bot | grep -q 'isForeground=true'
