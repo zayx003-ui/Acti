@@ -445,6 +445,15 @@ class Direct(Base):
         self.r = self.robot(json.loads(json.dumps(self.r.e)))
         self.assertEqual(list(self.g.e["cases"]), ["ETH"])
 
+    def test_guet_pour_le_telephone(self):
+        self.assertEqual(self.g.guet(), [])
+        self.allumer()
+        self.tour()
+        p, (g,) = self.r.prix["BTC-EUR"]["bid"], self.g.guet()  # le vote d'Ether dit non : rien à surveiller pour lui
+        self.assertEqual((g["k"], g["n"], len(g["o"])), ("BTC", "Bitcoin", 18))
+        self.assertTrue(all(x > p if s == "v" else x < p for s, x in g["o"]))
+        self.assertEqual(sorted(x for _, x in g["o"]), sorted(float(o["price"]) for o in self.actifs()))
+
     # ---------------------------------------------------------------- commencer sans attendre le vote
     def elan(self, btc=40, eth=10):
         self.n = {"BTC": 0, "ETH": 1}

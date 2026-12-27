@@ -340,6 +340,9 @@ class Commandes(Base):
             x = base64.b64decode(n["d"])
             cle = base64.b64decode(r.e["notif"]["cle"])
             self.assertIn("grille", robot.AESGCM(cle).decrypt(x[:12], x[12:], None).decode())
+            w = base64.b64decode(n["w"])
+            w = json.loads(robot.AESGCM(cle).decrypt(w[:12], w[12:], None))
+            self.assertEqual((w["guet"], w["silence"]), ([], False))
 
     def test_resume_du_dimanche(self):
         self.x.now += (6 - time.gmtime(self.x.now / 1000).tm_wday) * S.JOUR

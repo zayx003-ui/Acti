@@ -1,0 +1,23 @@
+package fr.acti.bot;
+
+/** Essai des calculs du suivi en direct, sans téléphone : javac puis java. */
+public class GuetEssai {
+    static void ok(boolean x, String quoi) {
+        if (!x) throw new AssertionError(quoi);
+    }
+
+    public static void main(String[] a) {
+        ok(Guet.touche(true, 100, 100.05, 100.10, 0), "vente touchée");
+        ok(!Guet.touche(true, 100, 100.00, 100.10, 0), "vente juste au prix : on attend un peu plus");
+        ok(!Guet.touche(true, 100, 100.05, 100.10, 1), "déjà cru une fois : plus exigeant");
+        ok(Guet.touche(true, 100, 100.31, 100.40, 1), "vente nettement dépassée");
+        ok(Guet.touche(false, 100, 99.90, 99.95, 0), "achat touché");
+        ok(!Guet.touche(false, 100, 99.90, 100.00, 0), "achat pas encore");
+        ok(!Guet.touche(true, 100, 0, 0, 0) && !Guet.touche(false, 100, 0, 0, 0), "prix absent : jamais d'alerte");
+        ok(Math.abs(Guet.distance(true, 104, 100) - 4) < 1e-9 && Math.abs(Guet.distance(false, 96, 100) - 4) < 1e-9 && Guet.distance(true, 90, 100) == 0, "distance");
+        ok(Guet.pause(.1) == 15_000 && Guet.pause(.7) == 30_000 && Guet.pause(3) == 60_000, "pause");
+        ok(Guet.silence(true, 23) && Guet.silence(true, 7) && !Guet.silence(true, 8) && !Guet.silence(false, 23), "silence");
+        ok("XBT".equals(Guet.kraken("BTC")) && "ETH".equals(Guet.kraken("ETH")), "noms Kraken");
+        System.out.println("Suivi en direct : calculs vérifiés");
+    }
+}

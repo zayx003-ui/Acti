@@ -38,6 +38,8 @@ jobs:
           else
             exit 1
           fi
+      - name: Essayer les calculs du suivi en direct
+        run: javac -d /tmp/essai android/src/fr/acti/bot/Guet.java android/essais/GuetEssai.java && java -cp /tmp/essai fr.acti.bot.GuetEssai
       - name: Construire
         run: bash android/construire.sh "$RUNNER_TEMP/signature.p12" "$RUNNER_TEMP/ks.txt" "$GITHUB_RUN_NUMBER"
       - name: Publier

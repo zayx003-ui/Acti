@@ -493,6 +493,15 @@ class Grille:
                 "rythme": e["rythme"], "possibles": self.minis(infos, e["rythme"]),
                 "rythmes": {r: {**RYTHMES[r], "pas": 100 * RYTHMES[r]["pas"], "n": etages(r), "mini": self.minis(infos, r)} for r in AU_CHOIX} if self.vote else {}}
 
+    def guet(self):
+        """Prix des ordres qui attendent, pour le suivi en direct sur le téléphone. [["v" ou "a", prix], …] par crypto."""
+        r = []
+        for k, c in self.e["cases"].items():
+            o = [["v" if x["ordre"]["sens"] == "sell" else "a", float(x["ordre"]["prix"])] for x in c["et"] if x["ordre"] and x["ordre"]["id"]]
+            if c["etat"] == "marche" and o:
+                r.append({"k": k, "n": NOMS[k], "o": o})
+        return r
+
     def minis(self, infos, rythme):
         """Somme minimum pour chaque crypto que le propriétaire peut cocher."""
         return {k: self.plancher(k, (infos or {}).get(f"{k}-EUR", {}), rythme) * 1.03 * 2 * etages(rythme) for k in POSSIBLES if not infos or f"{k}-EUR" in infos} if self.vote else {}

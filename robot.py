@@ -44,7 +44,7 @@ UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "AL
                         "SPX", "ETC", "TRUMP", "MAGIC"]  # les 4 dernières le 27/12/2026 : sur 23 restantes, les seules avec un écart et des échanges corrects
 TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
-APK = 5  # version de l'appli Android attendue par la page (voir Principale.VERSION)
+APK = 6  # version de l'appli Android attendue par la page (voir Principale.VERSION)
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
@@ -876,7 +876,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     jour0 = datetime.fromtimestamp(r.now() / 1000, ZoneInfo("Europe/Paris")).replace(hour=0, minute=0, second=0, microsecond=0)
     tient = [k for k in g.occupee()] + [x["paire"].split("-")[0] for x in r._restes()]
     petit = {"solde": (r.e["solde"] or {}).get("total"), "reel": True, "actif": g.e["actif"], "valeur": g.valeur() if g.e["actif"] or g.e["trades"] or tient else 0, "jour": r._du_jour(g, int(jour0.timestamp() * 1000)),
-             "pos": " ".join(dict.fromkeys(tient)) or None}
+             "pos": " ".join(dict.fromkeys(tient)) or None, "silence": bool(r.e.get("silence")), "guet": g.guet()}
     iw = os.urandom(12)
     widget = b64(iw + AESGCM(base64.b64decode(n["cle"])).encrypt(iw, json.dumps(petit).encode(), None))
     (site / "notif.json").write_text(json.dumps({"t": r.now(), "w": widget, "d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(
