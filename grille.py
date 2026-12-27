@@ -487,7 +487,7 @@ class Grille:
         e = self.e
         cases = {}
         for k, c in e["cases"].items():
-            cases[k] = {"etat": c["etat"], "attend": c["attend"], "motif": c["motif"], "bid": c["bid"], "valeur": self.valeur_case(c), "debut": c["debut"], "elan": c.get("elan", 0), "gain": self.valeur_case(c) - c["avant"] if c["et"] else None,
+            cases[k] = {"etat": c["etat"], "attend": c["attend"], "motif": c["motif"], "bid": c["bid"], "valeur": self.valeur_case(c), "debut": c["debut"], "elan": c.get("elan", 0), "q": sum(x["q"] for x in c["et"]), "gain": self.valeur_case(c) - c["avant"] if c["et"] else None,
                         "niveaux": [float(f"{x:.7g}") for x in c["niv"]], "etages": [{"plein": x["q"] > 0, "ordre": x["ordre"]["sens"] if x["ordre"] and x["ordre"]["id"] else None} for x in c["et"]]}
         return {"cases": cases, "votes": e["votes"], "oui": OUI, "chute": CHUTE, "n": self.n, "pas": 100 * self.pas, "zone": 100 * RYTHMES[e["rythme"]]["zone"], "mvts": e["mvts"][::-1][:80], "ordres": e["ordres"], "minimum": self.minimum(infos), "noms": NOMS,
                 "rythme": e["rythme"], "possibles": self.minis(infos, e["rythme"]),

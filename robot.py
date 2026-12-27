@@ -16,6 +16,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -797,20 +798,20 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
         if pousser:
             pousser()
 
-    def ancien_graphe(nom):
-        """Reprend les bougies déjà en ligne : inutile de les redemander à Revolut X."""
-        page = os.environ.get("ACTI_PAGE")
+    # Bougies déjà en ligne : inutile de les redemander à Revolut X. Téléchargées toutes ensemble, pendant que le reste du passage avance.
+    page = os.environ.get("ACTI_PAGE")
+
+    def reprendre(nom):
         try:
-            return json.loads(urllib.request.urlopen(f"{page}bougies/{nom}.json?{time.time():.0f}", timeout=8).read()) if page else None
+            brut = urllib.request.urlopen(f"{page}bougies/{nom}?{time.time():.0f}", timeout=10).read()
+            return json.loads(gzip.decompress(brut) if nom.endswith(".gz") else brut)
         except Exception:
             return None
 
-    def ancien_passe():
-        page = os.environ.get("ACTI_PAGE")
-        try:
-            return json.loads(gzip.decompress(urllib.request.urlopen(f"{page}bougies/passe.json.gz?{time.time():.0f}", timeout=20).read())) if page else None
-        except Exception:
-            return None
+    lot = ThreadPoolExecutor(14)
+    deja = {n: lot.submit(reprendre, n) for n in ("passe.json.gz", *(f"{c}.json" for c in UNIVERS))} if page else {}
+    lot.shutdown(wait=False)
+    ancien_graphe = lambda nom: deja[f"{nom}.json"].result() if f"{nom}.json" in deja else None
 
     cle_ko = None
     if prive is None and os.environ.get("REVX_CLE") and os.environ.get("REVX_PRIVEE"):
@@ -831,7 +832,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
         except (InvalidTag, ValueError, KeyError):
             print("::warning::Commande illisible, ignorée")
     try:
-        r.reprendre_passe(ancien_passe())
+        r.reprendre_passe(deja["passe.json.gz"].result() if deja else None)
         r.passage()
         print("Passage terminé")
     except Exception as err:

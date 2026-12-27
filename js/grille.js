@@ -16,10 +16,29 @@ window.GRILLE = (() => {
     return `<div class="h1"><svg viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${l.map((v, i) => `${(200 * i / (l.length - 1)).toFixed(1)} ${y(v)}`).join('L')}"/></svg><span class="petit"><b class="${d < -.0005 ? 'moins' : d > .0005 ? 'plus' : ''}">${pc(d, 2)}</b> en 1 h</span></div>`;
   }
   const enDirect = () => { const t = window.DIRECT?.t(); return t ? `<i class="vif"></i>Prix en direct (Kraken), ${new Date(t).toLocaleTimeString('fr-FR')}` : `Prix du dernier passage du bot, ${new Date(S.now).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
-  /* Toutes les 10 secondes, on ne redessine que les jauges. */
+  /* Ce que les cryptos tenues ont gagné ou perdu depuis le dernier passage du bot, au prix en direct. null : on ne sait pas, on garde les chiffres du bot. */
+  function bouge(g) {
+    let d = 0, ok = false;
+    for (const [k, c] of Object.entries(g?.cases || {})) { if (!c.q) continue; const p = window.DIRECT?.prix(k); if (!p || !c.bid) return null; d += c.q * (p - c.bid) * (1 - S.taker / 100); ok = true; }
+    return ok ? d : null;
+  }
+  /* Les montants, une seule fois écrits : pour la page et pour chaque battement. */
+  function montants() {
+    const c = S.reel, d = bouge(S.grille) ?? 0, x = S.essai, e = bouge(x) ?? 0, g = c.valeur + d - c.somme, r = { valeur: [c.valeur + d, A(c.valeur + d)], jour: [d, G(c.jour + d)], gain: [d, `${G(g)} <span class="petit">(${G(100 * g / c.somme, ' %', 1)})</span>`] };
+    if (S.solde?.total != null) r.solde = [S.solde.total + d, B(S.solde.total + d)];
+    if (x) { const h = x.valeur + e - x.somme; Object.assign(r, { xvaleur: [x.valeur + e, A(x.valeur + e)], xjour: [e, G(x.jour + e)], xgain: [e, `<span class="${h < 0 ? 'moins' : 'plus'}">${pc(h / x.somme)}</span>`] }); }
+    return r;
+  }
+  const mot = k => montants()[k][1], vif = k => `<span data-vif="${k}">${mot(k)}</span>`;
+  /* Toutes les 10 secondes, on ne redessine que les jauges et les montants. */
   function vivre() {
     for (const e of document.querySelectorAll('#vue .jg[data-j]')) { const g = 'v' in e.dataset ? S.essai : S.grille; if (g?.cases[e.dataset.j]) e.outerHTML = jauge(S, e.dataset.j, g); }
     for (const e of document.querySelectorAll('#vue .jg-t')) e.innerHTML = enDirect();
+    const m = montants();
+    for (const e of document.querySelectorAll('#vue [data-vif]')) {
+      const [v, t] = m[e.dataset.vif] || []; if (t == null || e.innerHTML === t) continue; const av = +e.dataset.v; e.innerHTML = t; e.dataset.v = v;
+      if (Number.isFinite(av) && av !== v && /valeur|solde/.test(e.dataset.vif)) { e.classList.remove('monte', 'descend'); void e.offsetWidth; e.classList.add(v > av ? 'monte' : 'descend'); }
+    }
   }
   function jauge(S, k, g = S.grille) {
     const c = g.cases[k], cle = 'j' + (g === S.grille ? '' : 'v') + k, prix = prixDe(S, k), t = droite => `<div class="ligne entre"><b>${nom(k)}</b><span class="petit doux">${droite}</span></div>${fil(k)}`, ou = `data-j="${k}"${g === S.grille ? '' : ' data-v'}`;
@@ -82,9 +101,9 @@ window.GRILLE = (() => {
   const RISQUE = 'Dans le test, commencer juste après une grosse chute a rapporté 3 % en moyenne au bout de 100 jours, mais 1 fois sur 3 le prix a continué de tomber et elle a coupé à perte, jusqu’à 37 %.';
   /* La grille en argent virtuel : même jauge, mais rien ne touche au vrai compte. */
   function essai(S) {
-    const x = S.essai; if (!x) return ''; const k = x.crypto, g = x.valeur - x.somme, j = Math.floor((S.now - x.debut) / 864e5);
+    const x = S.essai; if (!x) return ''; const k = x.crypto, j = Math.floor((S.now - x.debut) / 864e5);
     return `<p class="petit doux">${N(x.somme, 0)} € inventés, vrais prix, ${j < 1 ? 'depuis aujourd’hui' : `depuis ${j} jour${j > 1 ? 's' : ''}`}. Elle joue tout le temps, sans le vote. Rien ici ne touche ton vrai argent.</p>
-      <p class="virt">${A(x.valeur)}</p><div class="duo gj2"><div><small>Aujourd’hui</small><b>${G(x.jour)}</b></div><div><small>Depuis le départ</small><b class="${g < 0 ? 'moins' : 'plus'}">${pc(g / x.somme)}</b></div></div>
+      <p class="virt">${vif('xvaleur')}</p><div class="duo gj2"><div><small>Aujourd’hui</small><b>${vif('xjour')}</b></div><div><small>Depuis le départ</small><b>${vif('xgain')}</b></div></div>
       ${jauge(S, k, x)}${ordres(S, 3, x.mvts)}<button data-a="essai_neuf" style="margin-top:12px" ${attente ? 'disabled' : ''}>Recommencer</button>`;
   }
   /* Pour l'assistant : des faits, jamais un conseil. */
@@ -92,5 +111,5 @@ window.GRILLE = (() => {
     const g = S.grille, c = S.reel;
     return `LA GRILLE (vrais euros) : ${c.actif ? 'allumée' : 'éteinte'}${c.raison && !c.actif ? ` (${c.raison})` : ''}. Départ ${A(c.somme)}, maintenant ${A(c.valeur)}, écart ${A(c.valeur - c.somme)}. ${c.nb} ventes, ${c.gagnants} gagnantes. ${Object.keys(g.cases).map(k => { const x = g.cases[k], v = g.votes[k]; return `${nom(k)} : ${x.niveaux.length ? `grille ouverte, ${x.etages.filter(e => e.plein).length} étages achetés sur ${x.etages.length}, de ${court(x.niveaux[0])} à ${court(x.niveaux.at(-1))} euros${x.elan ? ', commencée sans attendre le vote' : ''}` : 'grille fermée'}${v?.n != null ? `, vote ${v.n} sur 3 (${v.n >= g.oui ? 'oui' : 'non'})` : ''}.`; }).join(' ')} Derniers ordres : ${g.mvts.slice(0, 4).map(m => `${m[2]} ${nom(m[1])} à ${court(m[3])} euros`).join(' ; ') || 'aucun'}. Somme minimum : ${N(Math.ceil(g.minimum), 0)} euros.${S.essai ? ` À PART, ${nom(S.essai.crypto)} en argent virtuel : ${A(S.essai.somme)} inventés au départ, ${A(S.essai.valeur)} maintenant, sans le vote.` : ''}`;
   }
-  return { quand, prets, elan, partir, RISQUE, nom, bot, vivre, carte, ordres, choisir, faits, vote, essai, mini };
+  return { vif, mot, quand, prets, elan, partir, RISQUE, nom, bot, vivre, carte, ordres, choisir, faits, vote, essai, mini };
 })();
