@@ -305,6 +305,9 @@ class Commandes(Base):
         self.assertGreater(len(g["BTC"]["h"]), 590)
         n = len(self.x.recus)
         self.assertEqual(self.r.graphes(lambda nom: g[nom])["BTC"], g["BTC"])
+        self.assertTrue(.0001 < self.r.agitation["BTC"] < .1, self.r.agitation)
+        self.assertEqual(set(self.r.vue()["agitation"]), {"BTC", "ETH", "PEPE"})
+        self.assertIsNone(robot.agitation([1, 2, 3]))  # trop peu de prix : aucune durée affichée
         self.assertEqual(len(self.x.recus), n)
 
     def test_reglages_refuses(self):

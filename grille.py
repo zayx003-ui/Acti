@@ -156,7 +156,7 @@ class Grille:
             if avant is None or (avant >= OUI) != (v[k]["n"] >= OUI):
                 self.noter(f"Vote {NOMS[k]} : {v[k]['n']} sur 3, {'oui' if v[k]['n'] >= OUI else 'non'}")
                 if avant is not None and v[k]["n"] >= OUI and self.e["actif"]:
-                    self.prevenir(f"Le vote passe à oui pour {NOMS[k]}", "J'ouvre sa grille.", paire=f"{k}-EUR")
+                    self.prevenir(f"🗳️ {NOMS[k]} : le vote dit oui", "J'ouvre sa grille.", paire=f"{k}-EUR")
         if souci:
             raise souci
 
@@ -174,7 +174,7 @@ class Grille:
             self.arreter("Durée maximale écoulée")
         elif e["actif"] and e["expire"] and not e["rappel"] and now >= e["expire"] - RAPPEL:
             e["rappel"] = True
-            self.prevenir("La grille s'éteint dans 5 jours", "Ce jour-là, tout sera vendu. Ouvre ACTI pour prolonger si tu veux continuer.")
+            self.prevenir("⏳ La grille s'éteint dans 5 jours", "Ce jour-là, tout sera vendu. Ouvre ACTI pour prolonger si tu veux continuer.")
         for tour in range(2):
             for k in list(e["cases"]):
                 try:
@@ -481,14 +481,14 @@ class Grille:
             nom, fin = NOMS[k], next((v for f, v in l if f == "fermee"), None)
             ou = f"Tu en es à {eu(self.valeur())}."
             if fin:
-                self.prevenir(f"{nom} : tout est vendu", f"{fin[0]}. Résultat de cette grille : {eu(fin[1], True)}, frais compris. {ou}", genre="gain" if fin[1] > 0 else "perte",
+                self.prevenir(f"{'✅' if fin[1] > 0 else '🔻'} {nom} : tout est vendu", f"{fin[0]}. Résultat de cette grille : {eu(fin[1], True)}, frais compris. {ou}", genre="gain" if fin[1] > 0 else "perte",
                               paire=f"{k}-EUR", urgent=not self.e["actif"])
             if any(f == "ouverte" for f, _ in l):
-                self.prevenir(f"{nom} : la grille est ouverte", f"{self.n} étages achetés au prix du moment, {self.n} ordres d'achat plus bas. Chaque étage est revendu {pc(100 * self.pas)} plus haut.", genre="achat", paire=f"{k}-EUR")
+                self.prevenir(f"🚀 {nom} : la grille est ouverte", f"{self.n} étages achetés au prix du moment, {self.n} ordres d'achat plus bas. Chaque étage est revendu {pc(100 * self.pas)} plus haut.", genre="achat", paire=f"{k}-EUR")
             elif not fin:
                 a, v = sum(f == "achat" for f, _ in l), [x for f, x in l if f == "vente"]
                 titre = " et ".join(x for x in (s(a, "achat") if a else "", s(len(v), "vente") if v else "") if x)
-                self.prevenir(f"{nom} : {titre}", (f"Gain des ventes : {eu(sum(v), True)}. " if v else "Revente prévue un étage plus haut. ") + ou, genre="gain" if v and sum(v) > 0 else "achat", paire=f"{k}-EUR")
+                self.prevenir(f"{'💰' if v else '🛒'} {nom} : {titre}", (f"Gain des ventes : {eu(sum(v), True)}. " if v else "Revente prévue un étage plus haut. ") + ou, genre="gain" if v and sum(v) > 0 else "achat", paire=f"{k}-EUR")
         self.faits = []
 
     # ------------------------------------------------------------ pour la page
@@ -508,7 +508,7 @@ class Grille:
         for k, c in self.e["cases"].items():
             o = [["v" if x["ordre"]["sens"] == "sell" else "a", float(x["ordre"]["prix"])] for x in c["et"] if x["ordre"] and x["ordre"]["id"]]
             if c["etat"] == "marche" and o:
-                r.append({"k": k, "n": NOMS[k], "o": o, "d": c["niv"][self.n], "q": sum(x["q"] for x in c["et"]), "e": c["cash"]})
+                r.append({"k": k, "n": NOMS[k], "o": o, "d": c["niv"][self.n], "b": c["niv"][0] * (1 - self.pas), "h": c["niv"][-1], "q": sum(x["q"] for x in c["et"]), "e": c["cash"]})
         return r
 
     def minis(self, infos, rythme):

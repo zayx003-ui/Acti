@@ -3,3 +3,4 @@ site/
 __pycache__/
 *.db*
 android/sortie/
+android/res/drawable-nodpi/lg_*

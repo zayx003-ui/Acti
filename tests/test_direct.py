@@ -124,7 +124,7 @@ class Direct(Base):
         self.accord()
         self.tour()
         self.assertEqual(len(self.x.ordres), 19)  # rien de plus au passage suivant
-        self.assertEqual([n["titre"] for n in self.r.e["notif"]["liste"]].count("Bitcoin : la grille est ouverte"), 1)
+        self.assertEqual([n["titre"] for n in self.r.e["notif"]["liste"]].count("🚀 Bitcoin : la grille est ouverte"), 1)
         json.dumps(self.r.vue(), allow_nan=False)
 
     def test_les_deux_cryptos(self):
@@ -195,7 +195,7 @@ class Direct(Base):
         self.assertEqual(len(self.actifs()), 18)
         self.accord()
         n = self.r.e["notif"]["liste"][-1]
-        self.assertEqual((n["titre"], n["genre"]), ("Bitcoin : 1 vente", "gain"))
+        self.assertEqual((n["titre"], n["genre"]), ("💰 Bitcoin : 1 vente", "gain"))
         self.assertEqual([m[2] for m in self.r.vue()["grille"]["mvts"]], ["vente", "achat", "achat"])
 
     def test_ordre_annule_a_la_main_est_remis(self):

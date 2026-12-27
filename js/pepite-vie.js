@@ -26,7 +26,7 @@
 
   function habiller(S, mode) {
     const m = S ? marche() : null, q = portee();
-    PEPITE.contexte({ teinte: armoire().teinte, ami: armoire().ami, niveau: niveau(S), argent: false, reel: S && S.reel.actif, tenue: q || tenue(S), lunettes: q === 'lunettes' || (!q && m != null && m > 2 && tenue(S) !== 'nuit'), antenne: m == null ? 0 : Math.max(-32, Math.min(38, -m * 7)) });
+    PEPITE.contexte({ teinte: armoire().teinte, ami: armoire().ami, niveau: niveau(S), argent: false, tenue: q || tenue(S), lunettes: q === 'lunettes' || (!q && m != null && m > 2 && tenue(S) !== 'nuit'), antenne: m == null ? 0 : Math.max(-32, Math.min(38, -m * 7)) });
     PEPITE.jauge(null);
     return m;
   }

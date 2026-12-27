@@ -8,6 +8,7 @@ import base64
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -100,6 +101,7 @@ class Robot:
         sauver = lambda: enregistrer(self.e)
         self.prive = prive
         courtier = RevolutXReel(prive, attendre=attendre) if prive else None
+        self.agitation = {}
         self._migrer(now)
         self.ancien = Compte("Ancienne règle", self.e["reel"], courtier, self.e["reglages"], self.noter, self.prevenir, sauver)
         self.poches = poche.Poches(self.e, courtier, self.noter, self.prevenir, sauver)
@@ -138,7 +140,7 @@ class Robot:
             if e["reel"]["actif"]:
                 e["reel"].update(actif=False, raison="Remplacée par la grille")
                 self.noter("L'ancienne règle n'achète plus : la grille la remplace. Elle attend que tu l'allumes.", "alerte")
-                self.prevenir("La grille remplace l'ancienne règle", "Elle joue avec ton vrai argent. Elle est éteinte : elle ne fera rien tant que tu ne l'allumes pas.")
+                self.prevenir("🔁 La grille remplace l'ancienne règle", "Elle joue avec ton vrai argent. Elle est éteinte : elle ne fera rien tant que tu ne l'allumes pas.")
 
     def now(self):
         return int(self._horloge() + self.decalage)
@@ -156,7 +158,7 @@ class Robot:
         n = self.e["notif"]
         n["n"] += 1
         n["liste"] = (n["liste"] + [{"n": n["n"], "t": self.now(), "titre": clair(titre), "texte": clair(texte), "canal": canal, "urgent": urgent,
-                                    "genre": genre, "muet": self.nuit() and not urgent, "courbe": self._petite(paire),
+                                    "genre": genre, "k": paire.split("-")[0] if paire else None, "muet": self.nuit() and not urgent, "courbe": self._petite(paire),
                                     "discret": [cache(titre), cache(texte)]}])[-30:]
 
     def _petite(self, paire):
@@ -246,7 +248,7 @@ class Robot:
             raise ValueError("Commencer sans attendre : seulement avec environ 2 trades par jour")
         g.allumer(somme, self.now(), DUREE_REEL, elan)
         self.noter(f"Grille allumée pour {DUREE_REEL} jours", "trade")
-        self.prevenir(f"La grille est allumée pour {DUREE_REEL} jours", f"Elle joue avec {eu(somme)} au maximum. Tu peux tout arrêter quand tu veux.")
+        self.prevenir(f"🟢 La grille est allumée pour {DUREE_REEL} jours", f"Elle joue avec {eu(somme)} au maximum. Tu peux tout arrêter quand tu veux.")
         return "La grille est allumée, elle commence sans attendre" if elan else "La grille est allumée"
 
     def _c_grille_elan(self, c):
@@ -371,7 +373,8 @@ class Robot:
                 return
             for m in [m for m in self.e["notif"]["liste"] if m["n"] > n["vu"]][-10:]:
                 titre, texte = m.get("discret") or ["ACTI", "Ouvre l'appli pour voir."] if n["mode"] == "discret" else (m["titre"], m["texte"])
-                appel({"topic": n["sujet"], "title": titre, "message": texte, "click": PAGE, "priority": 4 if m.get("urgent") else 1 if m.get("muet") else 3})
+                appel({"topic": n["sujet"], "title": titre, "message": texte, "click": PAGE, "priority": 4 if m.get("urgent") else 1 if m.get("muet") else 3,
+                       **({"icon": f"{PAGE}logos/{m['k'].lower()}.png"} if m.get("k") in UNIVERS else {})})
                 n["vu"] = m["n"]
             # Programmée dans 90 minutes, repoussée à chaque passage : elle ne part que si le bot s'arrête.
             appel({"topic": n["sujet"], "title": "😴 Le bot s'est endormi", "message": "Aucun passage depuis 1 h 30. Ouvre ACTI et touche « Vérifier maintenant ».",
@@ -643,6 +646,7 @@ class Robot:
                 self.panne("Graphiques", err)
             if g:
                 sortie[nom], jours[nom] = g, g["j"][-120:]
+                self.agitation[nom] = agitation([x[4] for x in g["h"]])
         return {**sortie, "jour": jours}
 
     def _var24(self, p):
@@ -744,7 +748,7 @@ class Robot:
         reel = {**{k: e[k] for k in ("somme", "actif", "raison", "expire", "debut", "partie")}, "valeur": g.valeur(), "courbe": e["courbe"][::pas] + e["courbe"][-1:],
                 "trades": sorted(e["trades"] + self.ancien.e["trades"], key=lambda t: -t["sortie"])[:400], "occupee": g.occupee(), "jour": self._du_jour(g, minuit),
                 "btc0": e.get("btc0") if (e.get("btc0") or {}).get("partie") == e["partie"] else None, "frais": sum(t["frais"] for t in tr), "gains": sum(gains), "pertes": sum(pertes), "nb": len(tr), "gagnants": len(gains)}
-        return {"now": now, "erreur": self.probleme, "reel": reel, "grille": g.vue(self.infos), "essai": self._vue_essai(minuit), "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
+        return {"now": now, "erreur": self.probleme, "reel": reel, "grille": g.vue(self.infos), "agitation": {k: self.agitation.get(k) for k in (*g.e["cases"], FOLLE)}, "essai": self._vue_essai(minuit), "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
                 "bornes": BORNES, "classiques": CLASSIQUES, "silence": bool(self.e.get("silence")), "actus": (self.e.get("actus") or {}).get("l", []), "agenda": self.e.get("agenda"),
                 "apk": APK, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p), "h": self.e.get("courbes", {}).get(p)} for p in self.infos],
@@ -768,6 +772,12 @@ class Robot:
 
 
 # ------------------------------------------------------------------ programme
+def agitation(c):
+    """De combien le prix bouge en une heure, d'habitude : moitié les 7 derniers jours, moitié les 25 derniers. Sert à estimer une durée, jamais une direction."""
+    r = [math.log(b / a) ** 2 for a, b in zip(c, c[1:]) if a > 0 and b > 0]
+    return float(f"{math.sqrt((sum(r[-168:]) / 168 + sum(r) / len(r)) / 2):.4g}") if len(r) >= 300 else None
+
+
 def coque(site):
     """Fichiers que le téléphone garde pour ouvrir l'appli tout de suite (voir sw.js). Un seul octet change : la version change."""
     l = sorted(str(f.relative_to(site)) for f in [site / "index.html", site / "plex.woff2", site / "icone.png", site / "app.webmanifest", *(site / "js").rglob("*")] if f.is_file())
@@ -787,6 +797,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     for f in ("icone.png", "icone-512.png", "app.webmanifest"):
         shutil.copy(Path(__file__).with_name(f), site / f)
     shutil.copytree(Path(__file__).with_name("js"), site / "js", dirs_exist_ok=True)
+    shutil.copytree(Path(__file__).with_name("logos"), site / "logos", dirs_exist_ok=True)
     (site / "js" / "regles.txt").write_text(ia.REGLES)  # les mêmes règles pour l'IA rapide
     coque(site)
     publier = lambda c: (site / "donnees.json").write_text(json.dumps(c), encoding="utf-8")
@@ -893,7 +904,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     jour0 = datetime.fromtimestamp(r.now() / 1000, ZoneInfo("Europe/Paris")).replace(hour=0, minute=0, second=0, microsecond=0)
     tient = [k for k in g.occupee()] + [x["paire"].split("-")[0] for x in r._restes()]
     petit = {"solde": (r.e["solde"] or {}).get("total"), "reel": True, "actif": g.e["actif"], "valeur": g.valeur() if g.e["actif"] or g.e["trades"] or tient else 0, "jour": r._du_jour(g, int(jour0.timestamp() * 1000)),
-             "pos": " ".join(dict.fromkeys(tient)) or None, "silence": bool(r.e.get("silence")), "guet": g.guet()}
+             "pos": " ".join(dict.fromkeys(tient)) or None, "silence": bool(r.e.get("silence")), "guet": [{**x, "s": r.agitation.get(x["k"])} for x in g.guet()]}
     if len(petit["guet"]) == sum(c["etat"] != "repos" for c in g.e["cases"].values()):  # sinon une crypto change d'état : pas de pourcentage plutôt qu'un faux
         petit.update(somme=g.e["somme"], reste=sum(c["cash"] for c in g.e["cases"].values() if c["etat"] == "repos"), frais=g.taker)
     iw = os.urandom(12)
