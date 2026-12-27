@@ -10,10 +10,12 @@ window.GRILLE = (() => {
 
   /* La jauge : une ligne, le départ, et où on est. Tout en pourcentage du prix de départ. */
   const pc = (x, d = 1) => (Math.abs(x) < .5 / 10 ** (d + 2) ? '' : x < 0 ? '−' : '+') + N(Math.abs(x) * 100, d) + ' %', sans = x => N(Math.abs(x) * 100, 1) + ' %';
-  /* La dernière heure, minute par minute. */
+  /* Les bougies du moment. La dernière bouge toute seule. */
   function fil(k) {
-    const h = window.DIRECT?.heure(k); if (!h) return ''; const l = [...h, prixDe(S, k)], a = Math.min(...l), b = Math.max(...l), d = l.at(-1) / l[0] - 1, y = v => (30 - 26 * (v - a) / (b - a || 1)).toFixed(1);
-    return `<div class="h1"><svg viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${l.map((v, i) => `${(200 * i / (l.length - 1)).toFixed(1)} ${y(v)}`).join('L')}"/></svg><span class="petit"><b class="${d < -.0005 ? 'moins' : d > .0005 ? 'plus' : ''}">${pc(d, 2)}</b> en 1 h</span></div>`;
+    const b = window.DIRECT?.bougies(k); if (!b) return `<div class="bou vide petit doux">${window.DIRECT ? 'Les bougies arrivent…' : ''}</div>`;
+    const L = 340, H = 118, D = 58, bas = 100, lo = Math.min(...b.map(x => x[3])), hi = Math.max(...b.map(x => x[2])), y = v => 8 + (bas - 12) * (hi - v) / (hi - lo || 1), l = (L - D) / b.length, p = b.at(-1)[4], d = p / b[0][1] - 1, h = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), f = x => x.toFixed(1);
+    const corps = b.map(([, o, u, v, c], i) => { const x = i * l, m = c >= o, e = Math.max(1.2, l * .68), a = y(Math.max(o, c)), z = Math.max(1, y(Math.min(o, c)) - a); return `<g class="${m ? 'up' : 'dn'}"><rect x="${f(x + l / 2 - .4)}" y="${f(y(u))}" width=".8" height="${f(Math.max(.8, y(v) - y(u)))}"/><rect x="${f(x + (l - e) / 2)}" y="${f(a)}" width="${f(e)}" height="${f(z)}"/></g>`; }).join('');
+    return `<div class="bou"><svg viewBox="0 0 ${L} ${H}" role="img" aria-label="Bougies ${nom(k)}, ${window.DIRECT.duree()} : ${pc(d, 2)}">${corps}<path class="fin" d="M0 ${f(y(p))}H${L - D + 2}"/><rect class="et-p" x="${L - D + 2}" y="${f(Math.max(0, y(p) - 9))}" width="${D - 2}" height="18" rx="2"/><text class="et-t" x="${L - D / 2 + 1}" y="${f(Math.max(0, y(p) - 9) + 13)}" text-anchor="middle">${court(p)}</text><text x="0" y="${H - 2}">${h(b[0][0])}</text><text x="${L - D}" y="${H - 2}" text-anchor="end">maintenant</text></svg><p class="petit"><b class="${d < -.00005 ? 'moins' : d > .00005 ? 'plus' : ''}">${pc(d, 2)}</b> en ${window.DIRECT.duree()}</p></div>`;
   }
   const enDirect = () => { const t = window.DIRECT?.t(); return t ? `<i class="vif"></i>Prix en direct (Kraken), ${new Date(t).toLocaleTimeString('fr-FR')}` : `Prix du dernier passage du bot, ${new Date(S.now).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
   /* Ce que les cryptos tenues ont gagné ou perdu depuis le dernier passage du bot, au prix en direct. null : on ne sait pas, on garde les chiffres du bot. */
@@ -30,11 +32,15 @@ window.GRILLE = (() => {
     return r;
   }
   const mot = k => montants()[k][1], vif = k => `<span data-vif="${k}">${mot(k)}</span>`;
-  /* Toutes les 10 secondes, on ne redessine que les jauges et les montants. */
+  /* Toutes les 5 secondes, on ne redessine que les jauges, les bougies et les montants. */
+  let battement = 0;
+  /* Le compte réel, avec la valeur de cette seconde au bout de la courbe. */
+  const enVie = () => { const c = S.reel, d = bouge(S.grille); return d == null ? c : { ...c, valeur: c.valeur + d, courbe: [...c.courbe, [Date.now(), c.valeur + d]] }; };
   function vivre() {
     for (const e of document.querySelectorAll('#vue .jg[data-j]')) { const g = 'v' in e.dataset ? S.essai : S.grille; if (g?.cases[e.dataset.j]) e.outerHTML = jauge(S, e.dataset.j, g); }
     for (const e of document.querySelectorAll('#vue .jg-t')) e.innerHTML = enDirect();
-    const m = montants();
+    for (const e of document.querySelectorAll('#vue [data-gp]')) e.setAttribute('aria-pressed', e.dataset.gp === window.DIRECT?.duree());
+    const m = montants(), g = document.getElementById('evo'); if (g && ++battement % 6 === 0 && !g.matches(':active')) { g.classList.add('pose'); g.innerHTML = graphe2(enVie()); }
     for (const e of document.querySelectorAll('#vue [data-vif]')) {
       const [v, t] = m[e.dataset.vif] || []; if (t == null || e.innerHTML === t) continue; const av = +e.dataset.v; e.innerHTML = t; e.dataset.v = v;
       if (Number.isFinite(av) && av !== v && /valeur|solde/.test(e.dataset.vif)) { e.classList.remove('monte', 'descend'); void e.offsetWidth; e.classList.add(v > av ? 'monte' : 'descend'); }
@@ -84,7 +90,7 @@ window.GRILLE = (() => {
   }
   function carte(S) {
     const g = S.grille, ks = Object.keys(g.cases); if (!g.cases[choix]) choix = ks[0]; const k = choix, c = g.cases[k], vrai = c.niveaux.length > 0, prix = prixDe(S, k), pl = c.etages.filter(e => e.plein).length, v = vrai && c.etages.findIndex((e, i) => e.plein && c.niveaux[i + 1] >= prix), a = vrai ? c.etages.reduce((r, e, i) => !e.plein && c.niveaux[i] <= prix ? i : r, -1) : -1;
-    window.DIRECT?.eveil(); return `<p class="petit doux jg-t">${enDirect()}</p><div class="jgs">${ks.map(x => jauge(S, x)).join('')}</div>${ks.some(x => g.cases[x].niveaux.length) ? '<p class="petit doux jg-x">Tout à gauche, elle vend tout pour couper la perte. Tout à droite, elle a tout revendu plus cher.</p>' : ''}
+    window.DIRECT?.eveil(); return `<p class="petit doux jg-t">${enDirect()}</p><div class="seg durees" role="group" aria-label="Durée des bougies">${(window.DIRECT?.durees || []).map(x => `<button data-gp="${x}" aria-pressed="${x === window.DIRECT.duree()}">${x}</button>`).join('')}</div><div class="jgs">${ks.map(x => jauge(S, x)).join('')}</div>${ks.some(x => g.cases[x].niveaux.length) ? '<p class="petit doux jg-x">Tout à gauche, elle vend tout pour couper la perte. Tout à droite, elle a tout revendu plus cher.</p>' : ''}
       <details class="jg-plus" ${ouvert ? 'open' : ''}><summary>Voir le détail</summary><div class="gr-t"><div class="seg">${ks.map(x => `<button data-gk="${x}" aria-pressed="${x === k}">${ks.length > 2 ? x : nom(x)}</button>`).join('')}</div>${vrai ? '' : '<span class="petit doux">Aperçu</span>'}</div>${echelle(S, k)}
       ${vrai ? `<div class="duo"><div><small>Prochaine vente</small><b>${v >= 0 ? P(c.niveaux[v + 1]) : '—'}</b></div><div><small>Prochain achat</small><b>${a >= 0 ? P(c.niveaux[a]) : '—'}</b></div><div><small>Étages achetés</small><b>${pl} sur ${c.etages.length}</b></div><div><small>Cette grille</small><b>${G(c.gain)}</b></div></div>` : `<p class="petit doux">Si elle s’ouvrait maintenant : les étages pleins seraient achetés tout de suite, les vides en cas de baisse. Chacun se revend ${N(g.pas, 0)} % plus haut.</p>`}${vote(S, k)}</details>`;
   }
@@ -114,5 +120,5 @@ window.GRILLE = (() => {
     const g = S.grille, c = S.reel;
     return `LA GRILLE (vrais euros) : ${c.actif ? 'allumée' : 'éteinte'}${c.raison && !c.actif ? ` (${c.raison})` : ''}. Départ ${A(c.somme)}, maintenant ${A(c.valeur)}, écart ${A(c.valeur - c.somme)}. ${c.nb} ventes, ${c.gagnants} gagnantes. ${Object.keys(g.cases).map(k => { const x = g.cases[k], v = g.votes[k]; return `${nom(k)} : ${x.niveaux.length ? `grille ouverte, ${x.etages.filter(e => e.plein).length} étages achetés sur ${x.etages.length}, de ${court(x.niveaux[0])} à ${court(x.niveaux.at(-1))} euros${x.elan ? ', commencée sans attendre le vote' : ''}` : 'grille fermée'}${v?.n != null ? `, vote ${v.n} sur 3 (${v.n >= g.oui ? 'oui' : 'non'})` : ''}.`; }).join(' ')} Derniers ordres : ${g.mvts.slice(0, 4).map(m => `${m[2]} ${nom(m[1])} à ${court(m[3])} euros`).join(' ; ') || 'aucun'}. Somme minimum : ${N(Math.ceil(g.minimum), 0)} euros.${S.essai ? ` À PART, ${nom(S.essai.crypto)} en argent virtuel : ${A(S.essai.somme)} inventés au départ, ${A(S.essai.valeur)} maintenant, sans le vote.` : ''}`;
   }
-  return { vif, mot, quand, prets, elan, partir, RISQUE, nom, bot, vivre, carte, ordres, choisir, faits, vote, essai, mini };
+  return { enVie, vif, mot, quand, prets, elan, partir, RISQUE, nom, bot, vivre, carte, ordres, choisir, faits, vote, essai, mini };
 })();
