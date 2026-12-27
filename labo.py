@@ -18,6 +18,7 @@ from robot import CLASSIQUES, PROFILS, UNIVERS
 HEURE, JOUR = S.HEURE, S.JOUR
 JOURS = 1100
 GRAINE = 20261227
+LOIN = 1.6  # essai « loin » : stop et objectif multipliés par 1,6
 PART_REGLAGE = 0.6  # la fin de la période sert seulement à vérifier
 # id, nom, style, changements par rapport aux règles actuelles
 ESSAIS = [
@@ -28,6 +29,9 @@ ESSAIS = [
     ("sans_rebond", "Sans le signal rebond", "equilibre", {"sans": ("rebond",)}),
     ("attente", "Achat par ordre d'attente", "equilibre", {"attente": True}),
     ("ensemble", "Les trois ensemble", "equilibre", {"score_min": 80, "sans": ("rebond",), "attente": True}),
+    # ajoutées le 27/12/2026, avant de voir leur résultat : viser plus loin pour que les frais pèsent moins, et éviter les gros écarts
+    ("loin", "Stop et objectif plus loin, 10 jours au plus", "equilibre", {"loin": True, "stop_atr": LOIN * PROFILS["equilibre"]["stop_atr"], "duree_max": 240}),
+    ("petit_ecart", "Seulement les cryptos à petit écart", "equilibre", {"ecart_max": 0.15}),
 ]
 CRITERES = [("trades", "Au moins 300 signaux sur la partie de vérification"), ("gain", "Gain moyen positif, même en estimation basse"),
             ("hasard", "Meilleure que 95 % des achats au hasard"), ("baisse", "Pire baisse sous 20 %")]
@@ -85,6 +89,10 @@ def etudier(series, ecarts, debut, coupe, fin):
                     for nom, att in (("r", False), ("ra", True)):
                         x = B.suite(f, i, d["stop_rel"], d["objectif_rel"], cfg, ec, att)
                         s[nom] = x and x[0]
+                    if style == "equilibre":
+                        stop, c = LOIN * d["stop_rel"], S.cout_aller_retour(cfg, ec)
+                        x = B.suite(f, i, stop, cfg["ratio_net"] * (stop + c) + c, {**cfg, "duree_max": 240}, ec)
+                        s["loin"] = x and x[0]
                     signaux[style].append(s)
             hasard[style][p] = permis
     return signaux, hasard
@@ -115,14 +123,15 @@ def main(sortie, ancien=None, client=None, jours=JOURS, tirages=1000):
     lignes, trades_eq = [], []
     for ident, nom, style, plus in ESSAIS:
         cfg, tirage = config(style, plus), random.Random(GRAINE)
-        att, seuil = cfg.get("attente"), cfg["score_min"]
-        garde = [s for s in signaux[style] if s["note"] >= seuil - (S.SCORE_REBOND if s["strat"] == "rebond" else 0) and s["strat"] not in cfg.get("sans", ())]
+        cle, seuil = "loin" if cfg.get("loin") else "ra" if cfg.get("attente") else "r", cfg["score_min"]
+        choisies = {p for p in series if ecarts.get(p, B.SPREAD) <= cfg.get("ecart_max", 1e9)}
+        garde = [s for s in signaux[style] if s["note"] >= seuil - (S.SCORE_REBOND if s["strat"] == "rebond" else 0) and s["strat"] not in cfg.get("sans", ()) and s["p"] in choisies]
         ligne = {"id": ident, "nom": nom, "periodes": {}}
         for per, a, z in (("reglage", debut, coupe), ("verification", coupe, fin)):
-            l = [s for s in garde if a <= s["t"] < z and s["ra" if att else "r"] is not None]
+            l = [s for s in garde if a <= s["t"] < z and s[cle] is not None]
             g = {}
             for s in l:
-                g.setdefault(s["t"] // (7 * JOUR), []).append(s["ra" if att else "r"])
+                g.setdefault(s["t"] // (7 * JOUR), []).append(s[cle])
             moy, bas, haut = intervalle(g, tirage)
             compte = {}
             for s in l:
@@ -146,11 +155,11 @@ def main(sortie, ancien=None, client=None, jours=JOURS, tirages=1000):
                 if x:
                     total.append(st.mean(x))
                     mieux += moy > total[-1]
-            r = B.simuler(classiques, cfg, 1000, a, z, arret_drawdown=False, series=sc, ecarts=ecarts)
+            r = B.simuler(classiques, cfg, 1000, a, z, arret_drawdown=False, series={p: f for p, f in sc.items() if p in choisies} or sc, ecarts=ecarts)
             if ident == "equilibre":
                 trades_eq += [100 * t["pnl"] / (t["quantite"] * t["entree_prix"]) for t in r["trades"]]
             ligne["periodes"][per] = {
-                "signaux": len(l), "gagnants": 100 * sum(v > 0 for v in (s["ra" if att else "r"] for s in l)) / len(l) if l else None,
+                "signaux": len(l), "gagnants": 100 * sum(v > 0 for v in (s[cle] for s in l)) / len(l) if l else None,
                 "moyenne": moy, "bas": bas, "haut": haut, "hasard": 100 * mieux / len(total) if total else None, "moyenne_hasard": st.mean(total) if total else None,
                 "rendement": r["rendement"], "trades": r["nb"], "baisse": r["drawdown"], "sharpe": r["sharpe"]}
         v = ligne["periodes"]["verification"]
@@ -192,7 +201,7 @@ def main(sortie, ancien=None, client=None, jours=JOURS, tirages=1000):
                "strategies": {k: {"n": len(x), "moyenne": st.mean(x) if x else None} for k, x in strat.items()},
                "monte_carlo": {"trades": 100, "bas": q(fins, .05), "milieu": q(fins, .5), "haut": q(fins, .95), "perte": 100 * sum(x < 0 for x in fins) / len(fins) if fins else None,
                                "baisse": q(pires, .5), "baisse_forte": q(pires, .95)},
-               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier, "lentes": avant.get("lentes"), "actif": avant.get("actif")}
+               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier, "lentes": avant.get("lentes"), "idees": avant.get("idees")}
     with open(sortie, "w") as f:
         json.dump(resultat, f, ensure_ascii=False)
     print(f"Terminé en {time.time() - debut_h:.0f} s")
