@@ -546,7 +546,7 @@ class Robot:
     def lire_actus(self):
         """Une fois par heure. Une panne ici ne gêne jamais le bot."""
         a = self.e.get("actus") or {"t": 0, "l": []}
-        if self.now() - a["t"] < 55 * 60_000 or not os.environ.get("ACTI_PAGE"):
+        if self.now() - a["t"] < 55 * 60_000 and self.e.get("agenda") or not os.environ.get("ACTI_PAGE"):
             return
         try:
             a["l"] = actus.chercher() or a["l"]
@@ -555,6 +555,17 @@ class Robot:
             print(f"::notice::Actualités indisponibles ({type(err).__name__} {getattr(err, 'code', '')})")
         a["t"] = self.now()
         self.e["actus"] = a
+        g = self.e.get("agenda") or {"t": 0, "l": []}
+        if self.now() - g["t"] > 6 * HEURE:  # ce calendrier demande peu d'appels
+            try:
+                g["l"] = actus.chercher_agenda()
+                g["ok"] = True
+                print(f"::notice::Calendrier : {len(g['l'])} rendez-vous")
+            except Exception as err:
+                g["ok"] = False
+                print(f"::notice::Calendrier indisponible ({type(err).__name__} {getattr(err, 'code', '')})")
+            g["t"] = self.now()
+            self.e["agenda"] = g
 
     def courtier_sim_frais(self, taker):
         self.courtier_sim.f = taker / 100
@@ -729,7 +740,7 @@ class Robot:
                     "frais": sum(t["frais"] for t in tr) + (e["position"] or {}).get("frais", 0)}
         return {"now": now, "erreur": self.probleme, "sim": compte(self.sim), "reel": compte(self.reel),
                 "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
-                "profils": PROFILS, "bornes": BORNES, "classiques": CLASSIQUES, "silence": bool(self.e.get("silence")), "actus": (self.e.get("actus") or {}).get("l", []),
+                "profils": PROFILS, "bornes": BORNES, "classiques": CLASSIQUES, "silence": bool(self.e.get("silence")), "actus": (self.e.get("actus") or {}).get("l", []), "agenda": self.e.get("agenda"),
                 "apk": APK, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p),
                             "h": self.e.get("courbes", {}).get(p), "sig": self.e.get("signaux", {}).get(p),

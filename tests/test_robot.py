@@ -223,6 +223,9 @@ class Reel(Base):
                 "<item><title>Piège</title><link>javascript:alert(1)</link><pubDate>Sat, 26 Dec 2026 08:30:27 +0000</pubDate></item></channel></rss>")
         l = actus.lire(brut)
         self.assertEqual([x["titre"] for x in l], ["Bitcoin & l'or x"])
+        g = actus.agenda([{"title": "Core PCE Price Index m/m", "country": "USD", "date": "2026-12-23T08:30:00-05:00", "impact": "High", "forecast": "0.2%", "previous": "0.3%"},
+                          {"title": "x", "country": "NZD", "date": "2026-12-23T08:30:00-05:00", "impact": "High"}, {"title": "y", "country": "EUR", "date": "?", "impact": "High"}])
+        self.assertEqual([(x["titre"], x["t"], x["fort"]) for x in g], [("Inflation (PCE)", 1798032600000, True)])
 
     def test_crypto_surveillee_seulement(self):
         """Une crypto ajoutée est montrée, mais ni achetée, ni attendue, tant qu'elle n'est pas cochée."""
