@@ -500,7 +500,8 @@ class Robot:
         g, jour = self.grille, self.now() // JOUR
         souci = g.passer(self.now(), self.prix, self.prix_t, self.infos, lambda k: self.client.bougies(f"{k}-EUR", (jour - 365) * JOUR, self.now(), 1440))
         ok = g.e["votes"]["jour"] == jour
-        print(f"::notice::Vote du jour : {'lu' if ok else 'pas encore lu'}")  # journal public : ni ordre, ni montant
+        vote = ", ".join(f"{grille.NOMS[k]} {g.e['votes'][k]['n']} sur 3" for k in grille.CRYPTOS if k in g.e["votes"])
+        print(f"::notice::Vote du jour : {vote if ok else 'pas encore lu'}")  # calculé sur des prix publics. Jamais d'ordre ni de montant ici
         if souci:
             texte = self.panne("Grille", souci)
             if g.e["actif"] or g.occupee():
