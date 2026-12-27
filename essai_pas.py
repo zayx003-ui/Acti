@@ -1,4 +1,4 @@
-import statistics as st, sys, time
+import multiprocessing as mp, statistics as st
 from concurrent.futures import ProcessPoolExecutor
 import labo_grille as G, labo_idees as I
 JOUR=G.JOUR
@@ -27,14 +27,14 @@ if __name__=='__main__':
     R=[(.35,.04),(.35,.02),(.20,.02),(.20,.01),(.10,.01),(.10,.005),(.05,.005)]
     p0=J['PEPE'][5][0]//JOUR
     T=[(c,z,p,f,d0) for z,p in R for f in ('hausse','toujours') for c in ('BTC','ETH')]+[('PEPE',z,p,'toujours',p0) for z,p in R]
-    with ProcessPoolExecutor(4) as ex: res={(a[0],a[1],a[2],a[3]):(r,nb,op) for a,r,nb,op in ex.map(un,T)}
+    with ProcessPoolExecutor(4, mp_context=mp.get_context('fork')) as ex: res={(a[0],a[1],a[2],a[3]):(r,nb,op) for a,r,nb,op in ex.map(un,T)}
     m=lambda x:I.mesures(x,365)
     for f in ('hausse','toujours'):
         for z,p in R:
             x=[res[(c,z,p,f)] for c in ('BTC','ETH')]; q=G.quotidien([y[0] for y in x],js); a,b,an=m(q[:coupe]),m(q[coupe:]),m(q[-365:])
             ouv=sum(len(y[2]) for y in x); tot=sum(sum(y[1].values()) for y in x); ouvj=set.union(*[y[2] for y in x]); parj=[sum(y[1].get(j,0) for y in x) for j in ouvj]
-            print(f"::notice::{f} zone {100*z:.0f} pas {100*p:.1f} : début {a['rendement']:+.0f} % (baisse {a['baisse']:.0f}, ratio {a['ratio']:.2f}), fin {b['rendement']:+.0f} % (baisse {b['baisse']:.0f}, ratio {b['ratio']:.2f}), 365 derniers jours {an['rendement']:+.0f} %, ordres par jour ouvert {st.fmean(parj):.1f}, jours ouverts sans ordre {100*sum(k==0 for k in parj)/len(parj):.0f} %, somme mini {2*.103*2*round(z/p):.1f} €")
+            print(f"{f} zone {100*z:.0f} pas {100*p:.1f} : début {a['rendement']:+.0f} % (baisse {a['baisse']:.0f}, ratio {a['ratio']:.2f}), fin {b['rendement']:+.0f} % (baisse {b['baisse']:.0f}, ratio {b['ratio']:.2f}), 365 derniers jours {an['rendement']:+.0f} %, ordres par jour ouvert {st.fmean(parj):.1f}, jours ouverts sans ordre {100*sum(k==0 for k in parj)/len(parj):.0f} %, somme mini {2*.103*2*round(z/p):.1f} €")
     jp=list(range(p0,dz+1))
     for z,p in R:
         r,nb,op=res[('PEPE',z,p,'toujours')]; q=G.quotidien([r],jp); a,an=m(q),m(q[-365:]); l=[nb.get(j,0) for j in jp[-365:]]
-        print(f"::notice::PEPE zone {100*z:.0f} pas {100*p:.1f} : tout {a['rendement']:+.0f} % (baisse {a['baisse']:.0f}), 365 jours {an['rendement']:+.0f} %, ordres par jour (365 j) {st.fmean(l):.1f}, jours sans ordre {100*sum(k==0 for k in l)/len(l):.0f} %")
+        print(f"PEPE zone {100*z:.0f} pas {100*p:.1f} : tout {a['rendement']:+.0f} % (baisse {a['baisse']:.0f}), 365 jours {an['rendement']:+.0f} %, ordres par jour (365 j) {st.fmean(l):.1f}, jours sans ordre {100*sum(k==0 for k in l)/len(l):.0f} %")
