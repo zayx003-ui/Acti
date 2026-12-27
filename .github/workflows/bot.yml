@@ -15,7 +15,7 @@ on:
         description: Sans la page, que faire ?
         type: choice
         default: passage
-        options: [passage, urgence, test]
+        options: [passage, urgence]
 permissions:
   actions: write
   contents: write

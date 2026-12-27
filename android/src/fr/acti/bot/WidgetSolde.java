@@ -50,15 +50,16 @@ public class WidgetSolde extends AppWidgetProvider {
                 s.setTextViewText(R.id.w_bot, "Ouvre l'appli une fois");
                 mot = "Ouvre l'appli une fois, chef";
             } else {
-                String nom = d.optBoolean("reel") ? "Réel" : "Simulation", pos = d.isNull("pos") ? null : d.optString("pos");
+                String pos = d.isNull("pos") ? null : d.optString("pos");
+                boolean allume = d.optBoolean("actif");
                 double jour = d.optDouble("jour", 0);
                 s.setTextViewText(R.id.w_titre, "Revolut X, " + new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date(t)));
                 s.setTextViewText(R.id.w_solde, d.isNull("solde") ? "Pas relié" : cache ? "••• €" : euros(d.optDouble("solde"), false));
-                s.setTextViewText(R.id.w_bot, nom + " : " + (cache ? "••• €" : euros(d.optDouble("valeur", 0), false)));
-                s.setTextViewText(R.id.w_jour, vieux ? "Le bot s'est endormi" : !d.optBoolean("actif") ? "Bot arrêté" : cache ? (pos == null ? "En surveillance" : "Garde du " + pos)
+                s.setTextViewText(R.id.w_bot, !allume && pos == null ? "Grille éteinte" : "Grille : " + (cache ? "••• €" : euros(d.optDouble("valeur", 0), false)));
+                s.setTextViewText(R.id.w_jour, vieux ? "Le bot s'est endormi" : !allume ? (pos == null ? "" : "Vente en cours") : cache ? (pos == null ? "Elle attend" : "Travaille sur " + pos)
                         : "Aujourd'hui " + euros(jour, true));
-                s.setTextColor(R.id.w_jour, vieux || jour < -0.0004 ? 0xffff6f77 : jour > 0.0004 ? 0xff35c791 : 0xffa4a9ac);
-                mot = vieux ? "Je dors… réveille-moi !" : !d.optBoolean("actif") ? "Le bot est arrêté" : pos != null ? "On garde du " + pos + ". Je surveille"
+                s.setTextColor(R.id.w_jour, vieux || allume && jour < -0.0004 ? 0xffff6b6b : allume && jour > 0.0004 ? 0xff3ddc84 : 0xffa3a3a3);
+                mot = vieux ? "Je dors… réveille-moi !" : !allume ? "La grille est éteinte" : pos != null ? "La grille travaille : " + pos
                         : jour > 0.0004 ? "Belle journée, chef !" : "Tranquille, je surveille";
             }
             m.updateAppWidget(new ComponentName(c, WidgetSolde.class), s);

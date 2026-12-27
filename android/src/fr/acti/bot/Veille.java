@@ -108,7 +108,7 @@ public class Veille extends JobService {
         int L = 900, H = 450, bas = 250;
         Bitmap b = Bitmap.createBitmap(L, H, Bitmap.Config.ARGB_8888);
         Canvas x = new Canvas(b);
-        x.drawColor(Color.parseColor("#141618"));
+        x.drawColor(Color.parseColor("#000000"));
         double mi = Double.MAX_VALUE, ma = -Double.MAX_VALUE;
         for (int i = 0; i < c.length(); i++) {
             mi = Math.min(mi, c.getDouble(i));
@@ -126,12 +126,12 @@ public class Veille extends JobService {
         q.setStyle(Paint.Style.STROKE);
         q.setStrokeWidth(8);
         q.setStrokeJoin(Paint.Join.ROUND);
-        q.setColor(Color.parseColor(c.getDouble(c.length() - 1) >= c.getDouble(0) ? "#35c791" : "#ff6f77"));
+        q.setColor(Color.parseColor(c.getDouble(c.length() - 1) >= c.getDouble(0) ? "#3ddc84" : "#ff6b6b"));
         x.drawPath(p, q);
         q.setStyle(Paint.Style.FILL);
         x.drawCircle(X, Y, 13, q);
         TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        t.setColor(Color.parseColor("#f0efec"));
+        t.setColor(Color.parseColor("#ffffff"));
         t.setTextSize(36);
         x.translate(36, bas + 32);
         StaticLayout.Builder.obtain(texte, 0, texte.length(), t, L - 72).setMaxLines(4).build().draw(x);

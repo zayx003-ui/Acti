@@ -1,13 +1,18 @@
 import json
 import unittest
+from decimal import Decimal as D
 
 import poche
 from compte import neuf
-from test_robot import H, Base
+from test_robot import H, Base, ancien_achat
 
 
 class TestPoche(Base):
     """Les modes sont retirés : rien ne s'achète, mais une position réelle restante est suivie jusqu'à la vente."""
+
+    def setUp(self):
+        super().setUp()
+        self.x.soldes["EUR"][0] = D("10")
 
     def ancien(self, mode="actif", acheter=True, actif=True):
         """Refait l'état laissé par la version d'avant, avec de vrais ordres chez le faux Revolut X."""
@@ -16,8 +21,7 @@ class TestPoche(Base):
             r.e["poches"][f"{mode}.{g}"] = {"actif": actif, "raison": "", "somme": 2.0, "cases": {p: {**neuf(1.0, now), "actif": actif} for p in ("BTC-EUR", "ETH-EUR")}}
         k = f"{mode}.reel"
         for p, c in zip(("BTC-EUR", "ETH-EUR"), r.poches.cases(k)) if acheter else ():
-            c.acheter({"paire": p, "bougie": now // H * H - H, "prix": r.prix[p]["ask"], "stop_rel": .03, "objectif_rel": .025 if mode == "actif" else 1e18, "strategie": "actif",
-                       "score": 0, "pour": [], "indicateurs": {"atr_pct": 1}}, r.prix, r.infos, now, r.prix_t)
+            ancien_achat(c, {"paire": p, "bougie": now // H * H - H, "stop_rel": .03, "objectif_rel": .025 if mode == "actif" else 1e18, "strategie": "actif", "score": 0, "pour": []}, r.prix, r.infos, now)
             self.assertTrue(c.e["position"]["protection"])
         e = json.loads(json.dumps(r.e))
         self.r = self.robot(e)
@@ -54,7 +58,7 @@ class TestPoche(Base):
         self.assertEqual(len(self.achats()), achats)
         v = json.loads(json.dumps(self.r.vue(), allow_nan=False))["restes"]
         self.assertEqual(([x["paire"] for x in v], v[0]["protege"], v[0]["mode"]), (["BTC-EUR", "ETH-EUR"], True, "Mode actif"))
-        self.assertFalse(self.dire("reel_on")["ok"])  # jamais deux programmes réels en même temps
+        self.assertFalse(self.dire("grille_on")["ok"])  # jamais deux programmes réels en même temps
 
     def test_stop_ou_objectif_termine(self):
         self.ancien()
@@ -66,7 +70,7 @@ class TestPoche(Base):
         self.assertEqual(self.r.poches.restes(), ["actif.reel"])  # l'Ether est encore là
 
     def test_bouton_vendre(self):
-        for k, mode in (("reste_vendre", "lent"), ("reel_vendre", "actif")):
+        for k, mode in (("reste_vendre", "lent"), ("reste_vendre", "actif")):
             self.r.e["poches"].clear()
             self.ancien(mode)
             self.assertTrue(self.dire(k)["ok"])
@@ -75,7 +79,7 @@ class TestPoche(Base):
             self.assertEqual([o for o in self.x.ordres.values() if o["status"] == "new"], [])
             self.x.now += 60_000
             self.r.lire_prix()
-        self.assertTrue(self.dire("reel_on")["ok"])
+        self.assertTrue(self.dire("grille_on")["ok"])
 
     def test_urgence(self):
         self.ancien()
@@ -93,7 +97,7 @@ class TestPoche(Base):
     def test_mode_eteint_sans_position(self):
         self.ancien(acheter=False, actif=False)
         self.assertEqual((self.r.poches.restes(), self.r.vue()["restes"]), ([], []))
-        self.assertTrue(self.dire("reel_on")["ok"])
+        self.assertTrue(self.dire("grille_on")["ok"])
 
     def test_etat_sans_poches(self):
         e = json.loads(json.dumps(self.r.e))

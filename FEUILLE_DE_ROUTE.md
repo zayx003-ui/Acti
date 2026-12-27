@@ -13,7 +13,7 @@ Tu fais évoluer ACTI sans casser l'existant. Priorité : protéger le capital, 
 1. **Sécuriser.** Seule une version qui a réussi tous les tests tourne. Prix contrôlés avant usage. Garde séparée, avec droit de veto. Chaque signal gardé tel qu'il était, avec la version des règles et ce qui s'est passé ensuite.
 2. **Labo.** Mêmes règles, vrais prix Revolut X, vrais écarts achat-vente, plusieurs cryptos. Comparer à « garder » et au hasard. Deux lancements sur les mêmes données donnent le même résultat.
 3. **Meilleures règles.** Hypothèses écrites dans `labo.py` AVANT le test : note minimum 80, sans rebond, ordres d'attente. Puis régimes simples.
-4. **Simulation** pendant au moins trois mois, comparée au Labo.
+4. ~~Simulation pendant trois mois.~~ Retirée le 27/12/2026 à la demande du propriétaire.
 5. **Interface.** Une page Intelligence, quatre onglets, peu de texte. Puis le guide.
 
 ## Une règle peut passer en réel si
@@ -21,7 +21,7 @@ Tu fais évoluer ACTI sans casser l'existant. Priorité : protéger le capital, 
 - gain moyen après frais positif, même dans l'estimation basse à 95 % ;
 - meilleure que 95 % des achats au hasard ;
 - pire baisse sous 20 % ;
-- simulation conforme au Labo ;
+- code en direct comparé au Labo sur la même suite de prix ;
 - le propriétaire valide avec son mot de passe.
 
 Si aucune règle ne passe, le dire et ne rien changer.
@@ -37,3 +37,6 @@ Si aucune règle ne passe, le dire et ne rien changer.
 - « Apprendre des pertes » (`labo_pertes.py`) : 13 266 achats du bot rejoués, 20 cryptos, 2022 à 2026. Il perd chaque année, comme des achats au hasard (environ −0,55 % par trade, dont 0,43 % de frais et d'écart). Une seule leçon trouvée au début (éviter le matin), et elle ne tient pas à la fin. 63 façons de vendre essayées, aucune positive à la fin. Conclusion : régler le signal rapide ne sert à rien, il faut acheter moins souvent ou autrement.
 - Le vote de trois moyennes sur 20 cryptos jamais vues : baisse plus petite sur 19, gagnant sur 11 seulement. Il protège, il ne garantit pas un gain.
 - Autopsie de chaque trade fini, 24 h après (`autopsie.py`). Quatre cryptos ajoutées (SPX, ETC, TRUMP, MAGIC), non cochées.
+- 27/12/2026, à la demande du propriétaire : plus aucun argent inventé (simulation, Trader, essai en direct). La grille avec le vote (`labo_grille.py`, 4 contrôles sur 4) remplace l'ancienne règle, directement en réel. L'accord donné pour l'ancienne règle ne vaut pas pour elle : elle est livrée éteinte et ne s'allume qu'avec le mot de passe.
+- `tests/test_direct.py` fait tourner la grille en direct contre un faux Revolut X (pannes, réponses perdues, programme tué) et vérifie que les comptes tombent juste, et que le résultat est celui du Labo sur la même suite de prix. Aucun vrai ordre n'a encore été passé avec cette version.
+- Limites connues : pas d'ordre stop chez Revolut X (la crypto est déjà réservée par les ventes en attente) ; sortie vérifiée toutes les 30 minutes environ ; un étage ne fait qu'une action par passage.

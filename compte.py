@@ -1,11 +1,12 @@
-"""Un portefeuille du bot. La même classe sert à la simulation et au réel :
-seul le « courtier » change (virtuel ou Revolut X)."""
+"""Le courtier Revolut X, et la fin de vie des positions de l'ancienne règle (une position, un stop, un objectif).
+
+Depuis le 27/12/2026 le bot n'achète plus qu'avec la grille (voir grille.py). `Compte` ne sait donc plus acheter : il surveille
+et vend ce que l'ancienne règle tenait encore."""
 import math
 import time
 import uuid
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
-import garde
 import strategie as S
 from garde import PLAFOND
 from prive import Incertain, Refus
@@ -46,66 +47,6 @@ def _txt(d):
 
 def _id(*morceaux):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "acti:" + ":".join(map(str, morceaux))))
-
-
-class Virtuel:
-    """Courtier de la simulation : vrais carnets et vraies bougies, argent inventé."""
-    reel = False
-
-    def __init__(self, client, frais):
-        self.c, self.f = client, frais / 100
-
-    def acheter(self, cid, paire, q, prix_max, infos):
-        _, ventes = self.c.carnet(paire)
-        reste, cout = float(q), 0.0
-        for p, n in ventes:
-            if p > float(prix_max) or reste <= 0:
-                break
-            x = min(reste, n)
-            cout, reste = cout + x * p, reste - x
-        fait = float(q) - reste
-        if fait * float(prix_max) < 0.1:
-            return None
-        return {"quantite": fait * (1 - self.f), "paye": cout, "frais": cout * self.f, "prix": cout / fait}
-
-    def retrouver_achat(self, cid, paire, depuis):
-        return None
-
-    def proteger(self, pos, infos):
-        return "virtuelle"
-
-    def verifier(self, pos, vu, now, infos):
-        """Relit les bougies écoulées. Stop et objectif dans la même bougie : on compte le stop."""
-        minutes = next(m for m in (1, 5, 15, 60) if (now - vu) / 60_000 / m < 900 or m == 60)
-        pas = minutes * 60_000
-        for t, o, h, l, _, _ in self.c.bougies(pos["paire"], vu - vu % pas, now, minutes):
-            if t < vu:
-                continue
-            if l <= pos["stop"]:
-                return self._vendu(pos, min(o, pos["stop"]) * 0.9995, "Stop-loss", t + pas)
-            if h >= pos["objectif"]:
-                return self._vendu(pos, max(o, pos["objectif"]) * 0.9995, "Objectif atteint", t + pas)
-        bid = pos["dernier"]
-        if bid <= pos["stop"] or bid >= pos["objectif"]:
-            return self._vendu(pos, self._bid(pos), "Stop-loss" if bid <= pos["stop"] else "Objectif atteint", now)
-        return None
-
-    def _bid(self, pos):
-        achats, _ = self.c.carnet(pos["paire"])
-        reste, total = pos["quantite"], 0.0
-        for p, n in achats:
-            x = min(reste, n)
-            total, reste = total + x * p, reste - x
-            if reste <= 0:
-                break
-        return (total + reste * achats[-1][0] * 0.99) / pos["quantite"]
-
-    def _vendu(self, pos, prix, motif, t):
-        brut = pos["quantite"] * prix
-        return {"recu": brut * (1 - self.f), "frais": brut * self.f, "prix": prix, "motif": motif, "t": t}
-
-    def vendre(self, pos, motif, now, infos):
-        return self._vendu(pos, self._bid(pos), motif, now)
 
 
 class RevolutXReel:
@@ -331,18 +272,11 @@ class Compte:
         p = self.e["position"]
         return self.e["somme"] + self.e["gagne"] + (p["quantite"] * p["dernier"] * (1 - p["taux"]) - p["paye"] if p else 0)
 
-    def _trades(self):
-        return [t for t in self.e["trades"] if t["partie"] == self.e["partie"]]
-
     def arreter(self, raison):
         if self.e["actif"]:
             self.e["actif"], self.e["raison"] = False, raison
             self.noter(f"{self.nom} arrêté : {raison}", "alerte")
             self.prevenir(f"🛑 {self.nom} : le bot n'achète plus", f"{raison[0].upper()}{raison[1:].rstrip('.')}. Il te reste {eu(self.valeur())}.", urgent=self.nom == "Réel")
-
-    def interdits(self, now):
-        """Pourquoi le bot n'a pas le droit d'acheter maintenant."""
-        return garde.interdits(self.e, self.r, self._trades(), now, self.nom == "Réel")
 
     # --- vie d'une position
     def surveiller(self, now, prix, infos):
@@ -378,45 +312,6 @@ class Compte:
         c.append([now, round(self.valeur(), 6)])
         if len(c) > 3000:  # garde la forme de la courbe sans grossir sans fin
             self.e["courbe"] = c[:1500:2] + c[1500:]
-
-    def acheter(self, d, prix, infos, now, vu=None):
-        """Renvoie None si l'achat est fait et protégé, sinon la raison du refus."""
-        e, paire = self.e, d["paire"]
-        i, t = {**infos[paire], "now": now}, prix[paire]
-        non = garde.refus(d, t, self.c.reel, now, vu)  # le dernier mot, juste avant l'ordre
-        if non:
-            return non
-        budget = (min(self.valeur(), PLAFOND) if self.c.reel else self.valeur()) * self.r["part"] / 100
-        if self.c.reel:
-            budget = min(budget, self.c.p.soldes().get(self.c.devise, {}).get("libre", 0))
-        prix_max = _arrondi(t["ask"] * (1 + GLISSE_MAX), i["pas_prix"], ROUND_UP)
-        q = _arrondi(budget / float(prix_max), i["pas"])
-        if q <= 0 or float(q) < i["min"] or float(q * prix_max) < max(0.1, i["min_devise"]):
-            return "Somme trop petite pour cette crypto"
-        e["intention"] = {"id": _id(self.nom, e["partie"], paire, d["bougie"]), "t": now, "paire": paire,
-                          "stop_rel": d["stop_rel"], "objectif_rel": d["objectif_rel"], "strategie": d["strategie"],
-                          "score": d["score"], "pour": d["pour"], "prevu": t["ask"], "version": S.VERSION}
-        try:
-            self.enregistrer()  # l'intention est sauvegardée AVANT l'ordre
-        except Exception:
-            e["intention"] = None
-            return "Sauvegarde impossible : aucun ordre envoyé"
-        try:
-            a = self.c.acheter(e["intention"]["id"], paire, q, prix_max, i)
-        except Incertain:
-            e["incident"] = now
-            self.noter(f"{self.nom} : réponse incertaine pour {paire}, je vérifie avant tout nouvel achat", "alerte")
-            return "Réponse incertaine de Revolut X"
-        except ErreurAPI as err:
-            e["intention"] = None
-            if isinstance(err, Refus):
-                e["incident"] = now
-            raise
-        if not a:
-            e["intention"] = None
-            return "Aucun vendeur au bon prix"
-        self._ouvrir(a, i)
-        return None if e["position"] else "Achat annulé : stop impossible à poser"
 
     def _reprendre(self, now, infos):
         n = self.e["intention"]

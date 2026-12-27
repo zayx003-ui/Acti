@@ -2,8 +2,8 @@
 import { price, num, pct } from './ui.js';
 const last = a => a?.at(-1) ?? null;
 export const IND = {
-  ema20: { name: 'EMA 20', color: '#5aa9e6', on: true }, ema50: { name: 'EMA 50', color: '#c792ea', on: true }, ema200: { name: 'EMA 200', color: '#e8ebec', on: false },
-  vwap: { name: 'VWAP', color: '#f2a65a', on: false }, bb: { name: 'Bollinger', color: '#7c8a91', on: false }, vol: { name: 'Volume', color: '#7c8a91', on: true }, rsi: { name: 'RSI', color: '#5aa9e6', on: true }, macd: { name: 'MACD', color: '#5aa9e6', on: false }, sr: { name: 'Supports / résistances', color: '#7c8a91', on: true },
+  ema20: { name: 'EMA 20', color: '--ink', on: true }, ema50: { name: 'EMA 50', color: '--c2', on: true }, ema200: { name: 'EMA 200', color: '--ink', on: false },
+  vwap: { name: 'VWAP', color: '--c3', on: false }, bb: { name: 'Bollinger', color: '--mut', on: false }, vol: { name: 'Volume', color: '--mut', on: true }, rsi: { name: 'RSI', color: '--ink', on: true }, macd: { name: 'MACD', color: '--ink', on: false }, sr: { name: 'Supports / résistances', color: '--mut', on: true },
 };
 export function explain(c, A, intra) {
   const p = c.at(-1).c, L = c.length, need = n => `Indisponible : il faut ${n} bougies, il y en a ${L}.`;

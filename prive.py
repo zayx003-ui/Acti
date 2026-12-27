@@ -32,14 +32,14 @@ class Incertain(ErreurAPI):
 
 
 class ComptePrive:
-    def __init__(self, cle_api, pem, base=BASE, decalage=lambda: 0):
+    def __init__(self, cle_api, pem, base=BASE, decalage=lambda: 0, dormir=time.sleep):
         self.cle = cle_api.strip()
         cle = load_pem_private_key(pem.strip().replace("\\n", "\n").encode(), None)
         if not isinstance(cle, Ed25519PrivateKey):
             raise ValueError("la clé privée n'est pas au format Ed25519")
         self._prive, self.base, self._decalage = cle, base, decalage
         self._chemin = urllib.parse.urlsplit(base).path
-        self._verrou = threading.Lock()
+        self._verrou, self._dormir = threading.Lock(), dormir
 
     def _appel(self, methode, chemin, params=None, corps=None):
         query = "&".join(f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in sorted((params or {}).items()))
@@ -55,7 +55,7 @@ class ComptePrive:
                          "Content-Type": "application/json", "User-Agent": "ACTI/2.0"})
             try:
                 with self._verrou:
-                    time.sleep(0.12)
+                    self._dormir(0.12)
                     with urllib.request.urlopen(req, timeout=20) as r:
                         brut = r.read()
                 return json.loads(brut) if brut else {}
@@ -65,14 +65,14 @@ class ComptePrive:
                 except (ValueError, AttributeError, OSError):
                     msg = ""
                 if lecture and (e.code == 429 or e.code >= 500) and essai < 3:
-                    time.sleep(2 ** essai)
+                    self._dormir(2 ** essai)
                     continue
                 if e.code >= 500:
                     raise (ErreurAPI if lecture else Incertain)(f"Revolut X en panne ({e.code})") from e
                 raise Refus(e.code, msg[:200]) from e
             except (urllib.error.URLError, http.client.HTTPException, socket.timeout, OSError, ValueError) as e:
                 if lecture and essai < 3:
-                    time.sleep(2 ** essai)
+                    self._dormir(2 ** essai)
                     continue
                 raise (ErreurAPI if lecture else Incertain)(f"Revolut X ne répond pas : {type(e).__name__}") from e
         raise ErreurAPI("Revolut X ne répond pas")

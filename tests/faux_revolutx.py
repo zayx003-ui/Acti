@@ -16,6 +16,7 @@ class Bourse:
         self.b, self.now, self.cle = bougies, now, publique  # {paire: bougies}
         self.soldes = {"EUR": [D(eur), D(0)]}  # libre, bloqué
         self.ordres, self.force, self.pannes, self.recus = {}, {}, set(), []
+        self.hasard = None  # fonction qui dit si cet appel tombe en panne
 
     def px(self, p):
         if p in self.force:
@@ -50,6 +51,8 @@ class Bourse:
              "type": genre, "quantity": x["base_size"], "filled_quantity": "0", "leaves_quantity": x["base_size"], "status": "new",
              "time_in_force": x.get("time_in_force", "gtc"), "execution_instructions": [], "created_date": self.now, "updated_date": self.now}
         q, prix = D(x["base_size"]), self.px(p)
+        if genre == "limit" and o["time_in_force"] == "gtc":
+            return self._en_attente(o, x, q, prix, sens, base)
         if genre == "tpsl" and "refus_stop" in self.pannes:
             return 400, {"message": "TPSL not supported"}
         if sens == "sell":
@@ -77,9 +80,51 @@ class Bourse:
         self.ordres[o["id"]] = o
         return 200, {"data": {"venue_order_id": o["id"], "client_order_id": o["client_order_id"], "state": o["status"]}}
 
+    def _en_attente(self, o, x, q, prix, sens, base):
+        """Ordre à cours limité qui reste dans le carnet. Il bloque les euros ou la crypto. 0 % de frais s'il attend."""
+        if q * D(x["price"]) < D("0.1"):
+            return 400, {"message": "Order size too small"}
+        if "refus_ordres" in self.pannes:
+            return 400, {"message": "Trading not allowed"}
+        o["price"], o["execution_instructions"] = x["price"], x["execution_instructions"]
+        limite, dev = D(x["price"]), "EUR" if sens == "buy" else base
+        croise = limite >= prix * D("1.0002") if sens == "buy" else limite <= prix * D("0.9998")
+        cout = q * limite if sens == "buy" else q
+        if self._s(dev)[0] < cout:
+            return 400, {"message": "Insufficient balance"}
+        if croise and "post_only" in x["execution_instructions"]:
+            o["status"] = "cancelled"
+        elif croise:
+            if sens == "sell":
+                self._s(base)[0] -= q
+            self._executer(o, q, prix * D("1.0002" if sens == "buy" else "0.9998"))
+        else:
+            self._s(dev)[0] -= cout
+            self._s(dev)[1] += cout
+        self.ordres[o["id"]] = o
+        return 200, {"data": {"venue_order_id": o["id"], "client_order_id": o["client_order_id"], "state": o["status"]}}
+
+    def passer_par(self, p, bas, haut):
+        """Le prix visite cette fourchette : les ordres en attente dépassés de la moitié de l'écart sont servis, à leur prix, sans frais."""
+        for o in list(self.ordres.values()):
+            if o["type"] != "limit" or o["status"] != "new" or o["symbol"].replace("/", "-") != p:
+                continue
+            limite, q, base = D(o["price"]), D(o["quantity"]), p.split("-")[0]
+            if o["side"] == "buy" and D(str(bas)) * D("1.0002") < limite:
+                self._s("EUR")[1] -= q * limite
+                self._s(base)[0] += q
+            elif o["side"] == "sell" and D(str(haut)) * D("0.9998") > limite:
+                self._s(base)[1] -= q
+                self._s("EUR")[0] += q * limite
+            else:
+                continue
+            o.update(filled_quantity=str(q), leaves_quantity="0", filled_amount=str(q * limite), average_fill_price=str(limite), status="filled", total_fee="0", fee_currency="EUR", updated_date=self.now)
+
     def bouger(self, p, prix):
         """Change le prix et déclenche les stops/objectifs, comme la vraie plateforme."""
+        avant = float(self.px(p))
         self.force[p] = prix
+        self.passer_par(p, min(avant, prix), max(avant, prix))
         for o in list(self.ordres.values()):
             if o["type"] != "tpsl" or o["status"] != "new" or o["symbol"].replace("/", "-") != p:
                 continue
@@ -112,6 +157,8 @@ class Bourse:
             def tout(self):
                 u = urlsplit(self.path)
                 corps = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                if moi.hasard and "/public/" not in u.path and moi.hasard():  # panne avant d'avoir rien fait
+                    return self.rep(503, {"message": "down"})
                 if "tout" in moi.pannes:
                     return self.rep(503, {"message": "down"})
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -134,6 +181,8 @@ class Bourse:
                 if f == "orders":
                     code, r = moi.placer(json.loads(corps))
                     genre = next(iter(json.loads(corps)["order_configuration"]))
+                    if moi.hasard and moi.hasard():  # reçu, mais la réponse se perd
+                        return self.rep(504, {"message": "timeout"})
                     if "reponse_perdue" in moi.pannes and genre == "limit":  # reçu et exécuté, mais la réponse n'arrive pas
                         moi.pannes.discard("reponse_perdue")
                         return self.rep(504, {"message": "timeout"})
@@ -151,9 +200,10 @@ class Bourse:
                     if o["status"] != "new":
                         return self.rep(400, {"message": "not active"})
                     o["status"] = "cancelled"
-                    s = moi._s(o["symbol"].split("/")[0])
-                    s[0] += D(o["quantity"])
-                    s[1] -= D(o["quantity"])
+                    achat = o["type"] == "limit" and o["side"] == "buy"
+                    s, n = moi._s("EUR" if achat else o["symbol"].split("/")[0]), D(o["quantity"]) * (D(o["price"]) if achat else 1)
+                    s[0] += n
+                    s[1] -= n
                     return self.rep(204)
                 return self.rep(200, {"data": o})
 

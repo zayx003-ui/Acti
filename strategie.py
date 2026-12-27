@@ -31,6 +31,11 @@ REGLAGES = {
 ENTIERS = {"pertes_suite", "trades_jour"}
 DEFAUT = {k: v[0] for k, v in REGLAGES.items()}
 NOMS = {"tendance": "Suivi de tendance", "cassure": "Cassure de résistance", "rebond": "Rebond RSI"}
+PROFILS = {  # les trois styles de l'ancienne règle, gardés pour la note et pour le Labo
+    "prudent": {"stop_atr": 2.0, "part": 50, "perte_totale": 15, "trades_jour": 1, "score_min": 70},
+    "equilibre": {"stop_atr": 2.0, "part": 75, "perte_totale": 25, "trades_jour": 2, "score_min": 60},
+    "risque": {"stop_atr": 2.5, "part": 100, "perte_totale": 40, "trades_jour": 3, "score_min": 55},
+}
 SCORE_REBOND = 15  # un rebond part d'un creux : son score est naturellement plus bas
 
 

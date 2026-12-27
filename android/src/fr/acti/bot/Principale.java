@@ -56,7 +56,7 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
-    static final int VERSION = 4;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
+    static final int VERSION = 5;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
     private ValueCallback<Uri[]> choixFichier;
     private String ecran = "";
@@ -68,7 +68,7 @@ public class Principale extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0b0c0d"));
+        web.setBackgroundColor(Color.parseColor("#000000"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -402,9 +402,9 @@ public class Principale extends Activity {
         @JavascriptInterface
         public void theme(boolean clair) {
             runOnUiThread(() -> {
-                web.setBackgroundColor(Color.parseColor(clair ? "#f3f3f1" : "#0b0c0d"));
-                getWindow().setStatusBarColor(Color.parseColor(clair ? "#f3f3f1" : "#0b0c0d"));
-                getWindow().setNavigationBarColor(Color.parseColor(clair ? "#ffffff" : "#141618"));
+                web.setBackgroundColor(Color.parseColor(clair ? "#ffffff" : "#000000"));
+                getWindow().setStatusBarColor(Color.parseColor(clair ? "#ffffff" : "#000000"));
+                getWindow().setNavigationBarColor(Color.parseColor(clair ? "#ffffff" : "#000000"));
                 getWindow().getDecorView().setSystemUiVisibility(clair ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
             });
         }

@@ -1,6 +1,6 @@
 // Graphique interactif (Lightweight Charts 5). Bougies, indicateurs, niveaux, zones, tracés.
 import { computeAll } from './indicators.js'; import { IND } from './explain.js'; import { price } from './ui.js';
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const css = n => { let v = n; for (let i = 0; i < 3 && v.startsWith('--'); i++) { v = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); const m = /^var\((--[\w-]+)\)$/.exec(v); if (m) v = m[1]; } return /^#\w{3}$/.test(v) ? '#' + [...v.slice(1)].map(c => c + c).join('') : v; }; // toujours #rrggbb : la bibliothèque ajoute parfois la transparence derrière
 class ZonePrim { // rectangle horizontal entre deux prix
   constructor(a, b, color) { Object.assign(this, { a, b, color }); }
   attached({ series }) { this.s = series; }
@@ -10,29 +10,30 @@ export function createChart(el, { onPick }) {
   const LW = window.LightweightCharts; if (!LW) throw { message: 'La bibliothèque de graphiques n’a pas pu se charger.' };
   const ch = LW.createChart(el, { autoSize: true, localization: { locale: 'fr-FR', priceFormatter: price }, crosshair: { mode: 0 }, timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 4 } });
   let main, extra = [], prims = [], lines = [], cur = null, shown = '';
-  const theme = () => ch.applyOptions({ layout: { background: { color: css('--panel') }, textColor: css('--mut'), fontFamily: 'Geist, system-ui, sans-serif', fontSize: 12, panes: { separatorColor: css('--line') } }, grid: { vertLines: { color: css('--grid') }, horzLines: { color: css('--grid') } }, rightPriceScale: { borderColor: css('--line') }, timeScale: { borderColor: css('--line') } });
+  const theme = () => ch.applyOptions({ layout: { background: { color: css('--panel') }, textColor: css('--mut'), fontFamily: 'Plex, system-ui, sans-serif', fontSize: 12, panes: { separatorColor: css('--line') } }, grid: { vertLines: { color: css('--grid') }, horzLines: { color: css('--grid') } }, rightPriceScale: { borderColor: css('--line') }, timeScale: { borderColor: css('--line') } });
   // La bibliothèque affiche l'UTC : on décale pour montrer l'heure locale en intraday.
   const T = (t, intra) => Math.floor((intra ? t - new Date(t).getTimezoneOffset() * 6e4 : t) / 1000);
   // Clics lus directement : la bibliothèque ignore deux touches rapprochées.
   let dn0 = null; el.addEventListener('pointerdown', e => { dn0 = [e.clientX, e.clientY]; });
   el.addEventListener('click', e => { if (!main || !dn0 || Math.hypot(e.clientX - dn0[0], e.clientY - dn0[1]) > 8) return; const y = e.clientY - el.getBoundingClientRect().top; if (y < ch.panes()[0].getHeight()) { const v = main.coordinateToPrice(y); if (v > 0) onPick?.(v); } });
   return {
-    draw({ candles: c, intraday, on, drawings, trades, marks = [], key }) {
+    draw({ candles: c, intraday, on, drawings, trades, etages = [], marks = [], key }) {
       theme(); extra.forEach(s => ch.removeSeries(s)); extra = []; if (main) ch.removeSeries(main); while (ch.panes().length > 1) ch.removePane(ch.panes().length - 1); lines = []; prims = [];
       const up = css('--up'), dn = css('--down'), A = (cur = computeAll(c, intraday)), last = c.at(-1).c, prec = last >= 1000 ? 2 : last >= 10 ? 2 : last >= 1 ? 4 : last >= .01 ? 5 : 8, fmt = { type: 'price', precision: prec, minMove: 10 ** -prec };
       main = ch.addSeries(LW.CandlestickSeries, { upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceFormat: fmt });
       main.setData(c.map(b => ({ time: T(b.t, intraday), open: b.o, high: b.h, low: b.l, close: b.c })));
-      const ser = (a, color, pane = 0, o = {}) => { const s = ch.addSeries(LW.LineSeries, { color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: fmt, ...o }, pane); s.setData(a.map((v, i) => (v == null ? { time: T(c[i].t, intraday) } : { time: T(c[i].t, intraday), value: v }))); extra.push(s); return s; };
+      const ser = (a, color, pane = 0, o = {}) => { const s = ch.addSeries(LW.LineSeries, { color: css(color), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: fmt, ...o }, pane); s.setData(a.map((v, i) => (v == null ? { time: T(c[i].t, intraday) } : { time: T(c[i].t, intraday), value: v }))); extra.push(s); return s; };
       const ink = css('--ink');
-      if (on.ema20) ser(A.ema20, IND.ema20.color); if (on.ema50) ser(A.ema50, IND.ema50.color); if (on.ema200 && A.ema200.some(v => v != null)) ser(A.ema200, ink, 0, { lineWidth: 2 }); if (on.vwap && A.vwap.some(v => v != null)) ser(A.vwap, IND.vwap.color, 0, { lineStyle: 2 });
+      if (on.ema20) ser(A.ema20, IND.ema20.color); if (on.ema50) ser(A.ema50, IND.ema50.color, 0, { lineStyle: 2, lineWidth: 2 }); if (on.ema200 && A.ema200.some(v => v != null)) ser(A.ema200, ink, 0, { lineWidth: 2 }); if (on.vwap && A.vwap.some(v => v != null)) ser(A.vwap, IND.vwap.color, 0, { lineStyle: 1, lineWidth: 2 });
       if (on.bb) [A.bb.up, A.bb.low].forEach(a => ser(a, IND.bb.color)), ser(A.bb.mid, IND.bb.color, 0, { lineStyle: 1 });
       if (on.vol && c.some(b => b.v > 0)) { const s = ch.addSeries(LW.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }); s.priceScale().applyOptions({ scaleMargins: { top: .84, bottom: 0 } }); s.setData(c.map(b => ({ time: T(b.t, intraday), value: b.v, color: (b.c >= b.o ? up : dn) + '55' }))); extra.push(s); }
       let pane = 1; if (on.rsi && A.rsi.some(v => v != null)) { const s = ser(A.rsi, IND.rsi.color, pane, { lastValueVisible: true, priceFormat: { type: 'price', precision: 1, minMove: .1 }, title: 'RSI' }); [70, 30].forEach(v => s.createPriceLine({ price: v, color: css('--mut'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' })); ch.panes()[pane].setHeight(90); pane++; }
-      if (on.macd && A.macd.hist.some(v => v != null)) { const h = ch.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: fmt }, pane); h.setData(A.macd.hist.map((v, i) => (v == null ? { time: T(c[i].t, intraday) } : { time: T(c[i].t, intraday), value: v, color: (v >= 0 ? up : dn) + '99' }))); extra.push(h); ser(A.macd.line, IND.macd.color, pane, { title: 'MACD', priceFormat: fmt }); ser(A.macd.signal, IND.vwap.color, pane); ch.panes()[pane].setHeight(90); }
+      if (on.macd && A.macd.hist.some(v => v != null)) { const h = ch.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: fmt }, pane); h.setData(A.macd.hist.map((v, i) => (v == null ? { time: T(c[i].t, intraday) } : { time: T(c[i].t, intraday), value: v, color: (v >= 0 ? up : dn) + '99' }))); extra.push(h); ser(A.macd.line, IND.macd.color, pane, { title: 'MACD', priceFormat: fmt }); ser(A.macd.signal, IND.ema50.color, pane); ch.panes()[pane].setHeight(90); }
       const line = (p, color, title, style = 2) => lines.push(main.createPriceLine({ price: p, color, title, lineStyle: style, lineWidth: 1, axisLabelVisible: true }));
       if (on.sr) { A.levels.supports.slice(0, 2).forEach((x, i) => line(x.price, up, 'S' + (i + 1), 1)); A.levels.resistances.slice(0, 2).forEach((x, i) => line(x.price, dn, 'R' + (i + 1), 1)); }
       for (const d of drawings) { const col = css('--accent'); if (d.kind === 'zone') { const z = new ZonePrim(d.a, d.b, col + '2e'); main.attachPrimitive(z); prims.push(z); line((d.a + d.b) / 2, col + '88', d.label || 'Zone', 4); } else line(d.a, col, d.label || 'Niveau', 0); }
       for (const t of trades) { line(t.entry, ink, 'Achat', 0); if (t.sl) line(t.sl, dn, 'Stop'); if (t.tp) line(t.tp, up, 'Objectif'); }
+      for (const p of etages) lines.push(main.createPriceLine({ price: p, color: css('--mut') + '66', title: '', lineStyle: 1, lineWidth: 1, axisLabelVisible: false }));
       // Achats et ventes : chaque flèche est posée sur la bougie qui contient l'instant.
       const pas = c.length > 1 ? c.at(-1).t - c.at(-2).t : 36e5, posees = marks.map(m => { let i = c.length - 1; while (i >= 0 && c[i].t > m.t) i--; return i < 0 || m.t > c.at(-1).t + 2 * pas ? null : { time: T(c[i].t, intraday), position: m.achat ? 'belowBar' : 'aboveBar', shape: m.achat ? 'arrowUp' : 'arrowDown', color: css(m.bot ? '--accent' : m.achat ? '--up' : '--down'), text: m.txt, size: m.bot ? 2 : 1.2 }; }).filter(Boolean).sort((a, b) => a.time - b.time);
       if (posees.length) LW.createSeriesMarkers(main, posees);

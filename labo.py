@@ -5,7 +5,6 @@ Les hypothèses sont écrites ici AVANT le test. Rien de ce qui sort d'ici ne ch
 """
 import hashlib
 import json
-import math
 import random
 import statistics as st
 import sys
@@ -13,8 +12,9 @@ import time
 
 import backtest as B
 import strategie as S
-from robot import CLASSIQUES, PROFILS, UNIVERS
+from robot import CLASSIQUES, UNIVERS
 
+PROFILS = S.PROFILS
 HEURE, JOUR = S.HEURE, S.JOUR
 JOURS = 1100
 GRAINE = 20261227
@@ -201,7 +201,7 @@ def main(sortie, ancien=None, client=None, jours=JOURS, tirages=1000):
                "strategies": {k: {"n": len(x), "moyenne": st.mean(x) if x else None} for k, x in strat.items()},
                "monte_carlo": {"trades": 100, "bas": q(fins, .05), "milieu": q(fins, .5), "haut": q(fins, .95), "perte": 100 * sum(x < 0 for x in fins) / len(fins) if fins else None,
                                "baisse": q(pires, .5), "baisse_forte": q(pires, .95)},
-               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier, "lentes": avant.get("lentes"), "idees": avant.get("idees"), "pertes": avant.get("pertes")}
+               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier, "lentes": avant.get("lentes"), "idees": avant.get("idees"), "pertes": avant.get("pertes"), "grille": avant.get("grille")}
     with open(sortie, "w") as f:
         json.dump(resultat, f, ensure_ascii=False)
     print(f"Terminé en {time.time() - debut_h:.0f} s")

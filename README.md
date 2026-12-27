@@ -1,10 +1,12 @@
-# ACTI : bot crypto, simulation et réel
+# ACTI : une grille Bitcoin et Ether
 
-Prix et ordres **Revolut X** uniquement. Le mode réel est éteint par défaut, plafonné à 50 € dans le code, et s'éteint tout seul après 100 jours. Aucun gain n'est garanti ; ce n'est pas un conseil en investissement.
+Prix et ordres **Revolut X** uniquement, en vrai argent. La grille est éteinte tant que son propriétaire ne l'allume pas avec son mot de passe, plafonnée à 50 € dans le code, et s'éteint toute seule après 100 jours. Aucun gain n'est garanti ; ce n'est pas un conseil en investissement.
+
+**La règle** : une zone de ± 35 % autour du prix, 18 étages de 4 %. Chaque étage achète à son prix et revend un étage plus haut, avec des ordres qui attendent chez Revolut X. Une fois par jour, trois moyennes (50, 100, 200 jours) votent : au moins deux oui pour ouvrir, sinon tout est annulé et vendu.
 
 - **Page** : https://zayx003-ui.github.io/Acti/ (mot de passe demandé)
 - **Appli Android** : https://github.com/zayx003-ui/Acti/releases/download/appli/ACTI.apk
-- **Secours sans la page** : onglet *Actions* > *Bot ACTI* > *Run workflow* > `urgence` (vend tout et éteint)
+- **Secours sans la page** : onglet *Actions* > *Bot ACTI* > *Run workflow* > `urgence` (annule tout, vend tout et éteint)
 
 ## Sécurité
 | Secret GitHub | Rôle |
@@ -13,10 +15,10 @@ Prix et ordres **Revolut X** uniquement. Le mode réel est éteint par défaut, 
 | `REVX_CLE` | clé API Revolut X |
 | `REVX_PRIVEE` | clé privée Ed25519 qui signe les ordres |
 
-Une commande n'est acceptée que chiffrée avec le mot de passe, une seule fois, pendant 30 minutes. Un achat est enregistré avant d'être envoyé, porte un identifiant unique et n'est jamais renvoyé à l'aveugle. Après chaque achat, un ordre stop + objectif est posé chez Revolut X puis relu ; s'il n'est pas confirmé, le bot revend.
+Une commande n'est acceptée que chiffrée avec le mot de passe, une seule fois, pendant 30 minutes. Un achat est enregistré avant d'être envoyé, porte un identifiant unique et n'est jamais renvoyé à l'aveugle. La grille n'a pas d'ordre stop chez Revolut X : la sortie par le bas, le vote et la perte totale sont vérifiés à chaque passage du bot, toutes les 30 minutes environ.
 
 ## Fichiers
-`strategie.py` règles · `controle.py` prix douteux · `garde.py` droit de veto avant tout achat · `memoire.py` chaque signal et sa suite · `labo.py` test des règles sur l'historique Revolut X (branche `labo`) · `labo_lent.py` règles lentes sur plusieurs années · `lent.py` leur essai en direct, argent inventé · `manuel.py` écran Trader, argent inventé · `poche.py` fin des anciens Mode actif et Mode lent (n'achète plus rien) · `labo_idees.py` nouvelles idées, sur plusieurs années · `labo_pertes.py` ce que les pertes apprennent · `autopsie.py` ce qui se passe après chaque vente · `backtest.py` test sur le passé · `compte.py` vie d'une position et courtiers · `prive.py` ordres signés · `revolutx.py` données publiques · `robot.py` un passage complet · `page.html` et `js/` la page (graphiques : Lightweight Charts de TradingView, licence Apache 2.0) · `android/` l'appli
+`grille.py` la grille en direct : ouvrir, relever, remettre les ordres, fermer · `garde.py` droit de veto avant d'ouvrir · `compte.py` courtier Revolut X, et fin de vie des positions de l'ancienne règle · `poche.py` fin des anciens Mode actif et Mode lent · `prive.py` ordres signés · `revolutx.py` données publiques · `robot.py` un passage complet · `strategie.py` tendance et note sur 100 (information seulement) · `controle.py` prix douteux · `labo_grille.py` la grille sur plusieurs années de prix · `labo.py`, `labo_lent.py`, `labo_idees.py`, `labo_pertes.py`, `backtest.py` les autres tests sur le passé (branche `labo`) · `page.html` et `js/` la page (graphiques : Lightweight Charts de TradingView, licence Apache 2.0 ; police IBM Plex Sans, licence OFL) · `android/` l'appli
 
 `js/jeux.js` : les mini-jeux (points sans valeur). IA rapide facultative : la page appelle Groq avec la clé de la personne, chiffrée sur son téléphone ; sinon `ia.py` répond depuis GitHub.
 

@@ -1,0 +1,62 @@
+/* Le look noir et blanc : des filets à la place des cartes, des coins presque droits, une seule échelle de gris. Chargé en dernier. */
+body::before{display:none}
+h1{font-weight:700;letter-spacing:-.025em}h2,.ct h2{font-size:20px;font-weight:600;letter-spacing:-.012em;line-height:1.25}h3{letter-spacing:-.005em}
+.petit{font-size:14px}.doux{color:var(--doux)}
+button,.bt,input,select,textarea,.seg,.seg button,.lienb,.puces button,dialog .puces button,.ct .primary,.ct .ghost,.ct .danger,.ct .btn,.ct input:not([type=checkbox]),.ct select,.ct textarea,.ct .chips button,.ct .seg,.ct .seg button,.ct .notice,.ct .sum,.ct .msg.me,.intel .liste .tpos .vend,.liste .voir{border-radius:4px}
+button,.bt{position:relative}
+.fort,.ct .primary,.lienb{background:var(--texte);color:var(--fond)}
+.arret{background:none;color:var(--texte);box-shadow:inset 0 0 0 1.5px var(--texte);font-weight:600}.rouge{color:var(--texte);box-shadow:inset 0 0 0 1.5px var(--texte)}
+/* Sections : un filet au-dessus, le contenu sur la page */
+#vue{gap:0!important}.carte,.bloc,.ct .card,.bdg{background:none;box-shadow:none;border-radius:0;padding:24px 0 26px;position:relative}
+#vue>.carte::before,#vue>.bloc::before,.ct .card::before{content:"";position:absolute;inset:0 0 auto;height:1px;background:var(--trait);transform-origin:left}#vue>:first-child::before{display:none}#vue>:first-child{padding-top:6px}
+.hero{background:none;box-shadow:none;overflow:visible}.anime>.hero::after{display:none}.gros{font-weight:600;letter-spacing:-.045em}#total{font-size:44px;font-weight:600;margin-top:14px;letter-spacing:-.035em}
+.ct{display:grid;gap:0}.ct .dash{gap:0 32px}.ct>.row,.ct>.ctools,.ct>.ghead,.ct>.scroll{margin-bottom:14px}.ct .cwrap{border-radius:0;border-block:1px solid var(--line)}
+.dit{background:none;border-radius:0;border-left:2px solid var(--texte);padding:2px 0 2px 14px;margin:20px 0}
+.kpi small,.duo small{font-size:14px}.kpi b,.duo b{letter-spacing:-.01em}.nts{gap:0 24px}.nts div{background:none;border-radius:0;border-top:1px solid var(--trait);padding:12px 0}.intel .carte{padding-top:6px}.intel h2{margin:34px 0 10px}
+.seg,.ct .seg{background:none;box-shadow:inset 0 0 0 1px var(--trait);padding:0;gap:0}.seg button,.ct .seg button{min-height:42px}.seg [aria-pressed=true],.ct .seg [aria-pressed=true]{background:var(--texte);color:var(--fond);font-weight:600}
+.puces button,.ct .chips button{background:none;box-shadow:inset 0 0 0 1px var(--trait);color:var(--doux)}.puces [aria-pressed=true],.ct .chips [aria-pressed=true]{background:var(--texte);color:var(--fond);box-shadow:none;font-weight:600}dialog .puces button{background:none;color:var(--texte)}dialog .puces .fort{background:var(--texte);color:var(--fond);box-shadow:none}
+.ct .ghost[aria-pressed=true]{background:var(--texte);color:var(--fond)}
+input,select,.ct input:not([type=checkbox]),.ct select{background-color:var(--fond);border:1px solid var(--trait)}input:focus,select:focus{border-color:var(--texte);outline:0}
+.etiq{border-radius:3px;background:none;box-shadow:inset 0 0 0 1px var(--trait);font-weight:500}.reel .etiq.m{background:var(--texte);color:var(--fond);box-shadow:none}
+.barre,.barre i,.part,.part i,.vs i,.part3 i,.jauge,.jauge i,.ct .gauge,.ct .bt i,.ct .bt.full{border-radius:0}.barre,.part,.ct .gauge,.ct .bt.full{background:var(--haut)}.barre{height:8px}.part{height:6px;gap:2px}.vs i{height:8px}
+.rond{border-radius:4px;background:none;box-shadow:inset 0 0 0 1px var(--trait)}button.maj{background:none}.pt{border-radius:0;width:8px;height:8px}.pt.ok{background:var(--texte)}.pt.mal{background:var(--moins)}.prot .pt{background:var(--texte)}.prot .pt.non{background:var(--moins)}.prot .pt.att{background:none;box-shadow:inset 0 0 0 1.5px var(--doux)}
+@keyframes vit{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--texte) 60%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+.past i{background:none;color:var(--texte);font-weight:600}.cc{border-radius:0;background:none;border:1px solid var(--trait)}.chaleur{gap:3px}.chaleur button{border-radius:0}
+.badges{gap:0 24px}.bdg{border-top:1px solid var(--trait);padding:16px 0}.menu button{border-radius:4px;background:none;box-shadow:inset 0 0 0 1px var(--trait)}.menu [aria-selected=true]{background:var(--texte);color:var(--fond);box-shadow:none}.menu [aria-selected=true] .ic{color:var(--fond)}
+.mois>*{border-radius:0;background:var(--haut)}.mois{gap:2px}
+dialog{border-radius:0;border-top:1px solid var(--texte)}#fiche,#plus{border-radius:0!important}@media(max-width:820px){dialog:not(#fiche):not(#plus):not(#grandc){border:1px solid var(--texte)}}
+#avis{border-radius:0}.colle{box-shadow:0 0 0 8px var(--fond)}#tire{border-radius:4px;background:var(--fond);box-shadow:inset 0 0 0 1px var(--texte)}#tire.pret{background:var(--texte);color:var(--fond)}
+#porte{background:none;border-radius:0;padding:20px 4px;margin-top:16vh}#porte h1{font-size:64px;letter-spacing:-.06em;line-height:.95}.logo{border-radius:4px}
+nav strong{letter-spacing:-.03em;font-weight:700;font-size:22px}nav [aria-selected=true]{background:none!important;font-weight:600}nav [aria-selected=true]::before{display:none!important}nav [aria-selected=true] .ic{animation:none!important}#glisse{position:absolute;left:0;top:0;background:var(--texte);transition:transform .34s cubic-bezier(.3,0,.1,1),width .34s cubic-bezier(.3,0,.1,1);pointer-events:none}
+@media(max-width:820px){nav{background:var(--fond);border-top:1px solid var(--trait)}#glisse{top:-1px}}
+.ct .pts-l>b,.ct .bilan .gros{color:var(--texte)}.ct .jeux button,.ct .tenues button,.ct .defi,.ct .g2048,.ct .g2048 div,.ct .mem button,.ct .mem span,.ct .zone canvas{border-radius:4px}.ct .defi{background:var(--raise)}.ct .jeux button{background:none;box-shadow:inset 0 0 0 1px var(--line)}
+.majb{box-shadow:none}.ordre{display:grid;grid-template-columns:62px minmax(0,1fr) auto;justify-content:start;gap:12px}.sens{font-size:13px;font-weight:600;text-align:center;padding:3px 0;box-shadow:inset 0 0 0 1px var(--texte)}.sens.achat{background:var(--texte);color:var(--fond)}
+
+/* L'échelle de la grille */
+.gr-t{display:flex;justify-content:space-between;align-items:center;margin:22px 0 14px}.echelle{margin:0 0 14px;overflow:visible}.echelle text{font-size:12px;font-variant-numeric:tabular-nums}.echelle .fort{background:none;fill:var(--texte);font-weight:600}
+.et{transform-box:fill-box;transform-origin:left}.et.plein{fill:var(--texte)}.et.vide{fill:none;stroke:var(--trait);stroke-width:1}.apercu .et.plein{fill:var(--haut)}.apercu .et.vide{stroke-dasharray:3 3}
+.prix path{stroke:var(--texte);stroke-width:2}.prix .halo{stroke:var(--fond);stroke-width:7}.prix rect{fill:var(--texte)}.prix text{fill:var(--fond);font-size:13px;font-weight:600}
+.vote{margin:18px 0 20px;border-block:1px solid var(--trait)}.vote summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;min-height:52px;cursor:pointer;list-style:none}.vote summary::-webkit-details-marker{display:none}.vote[open]{padding-bottom:14px}.vote .liste>*{padding:9px 0}.vote .liste>:first-child{border-top:1px solid var(--trait)}.vote p{margin-top:8px}
+.urne{display:inline-flex;gap:3px}.urne i{width:18px;height:8px;box-shadow:inset 0 0 0 1px var(--doux)}.urne i.oui{background:var(--texte);box-shadow:none}
+.annees{display:grid;gap:6px}.annees>div{display:grid;grid-template-columns:44px minmax(0,1fr) 64px;gap:12px;align-items:center}.annees b{text-align:right}.tige{position:relative;height:10px;background:linear-gradient(var(--trait),var(--trait)) center/1px 100% no-repeat}.tige i{position:absolute;top:0;height:100%}
+
+/* --- mouvement --- */
+.anime>*{animation:none}.anime .et{animation:etage .42s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--r)*32ms + 80ms)}@keyframes etage{from{transform:scaleX(0)}}
+.prix{animation:prix .9s cubic-bezier(.3,0,.1,1)}@keyframes prix{from{translate:0 var(--de)}}.anime .prix{animation:prixvoit .5s .45s cubic-bezier(.2,.8,.2,1) backwards}@keyframes prixvoit{from{clip-path:inset(-20px 0 -20px 100%)}to{clip-path:inset(-20px 0)}}
+.et.change{animation:bascule 1.1s .3s cubic-bezier(.4,0,.2,1) backwards}@keyframes bascule{0%{transform:scaleX(0);fill:var(--texte)}45%{transform:none;fill:var(--texte)}60%{opacity:.2}75%{opacity:1}}
+.anime .urne i.oui{animation:large .3s .5s cubic-bezier(.2,.8,.2,1) backwards;transform-origin:left}.anime .urne i:nth-child(2){animation-delay:.62s}.anime .urne i:nth-child(3){animation-delay:.74s}.vote[open]>*:not(summary){animation:voile .3s}.anime .tige i{animation:large .6s cubic-bezier(.2,.8,.2,1) backwards;transform-origin:left}
+/* une section qui arrive : son filet se trace, puis le contenu apparaît */
+.guet::before{transform:scaleX(0)}.guet>*{opacity:0}.guet.vu::before{transform:none;transition:transform .55s cubic-bezier(.3,0,.1,1)}.guet.vu>*{opacity:1;transition:opacity .4s .18s}
+.guet .trace,.guet .barre i,.guet .part i,.guet .vs i{animation-play-state:paused}.guet.vu .trace,.guet.vu .barre i,.guet.vu .part i,.guet.vu .vs i{animation-play-state:running}.anime .vs i{animation:large .8s cubic-bezier(.2,.8,.2,1);transform-origin:left}
+/* changer de page : la nouvelle glisse du côté de son onglet */
+#vue.anime{animation:page .34s cubic-bezier(.2,.8,.2,1)}@keyframes page{from{transform:translateX(var(--dx,0));opacity:0}}
+.roue{display:inline-block;position:relative;overflow:hidden;height:1.05em;vertical-align:bottom;line-height:1.05}.roue i{display:block;font-style:normal;animation:roue .62s cubic-bezier(.3,0,.1,1) calc(120ms + (6 - var(--i))*45ms) both}.roue.h i{--v:-100%}.roue.b{display:inline-flex;flex-direction:column-reverse;justify-content:flex-start}.roue.b i{--v:100%}@keyframes roue{to{transform:translateY(var(--v))}}
+.encre-c{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}.encre{position:absolute;border-radius:50%;background:currentColor;opacity:.22;animation:encre .5s cubic-bezier(.2,.6,.3,1) forwards}@keyframes encre{from{transform:scale(0)}to{transform:none;opacity:0}}
+#rideau{position:fixed;inset:0;z-index:40;pointer-events:none}#rideau i{position:absolute;left:0;right:0;height:50%;overflow:hidden;background:var(--texte);transition:transform .62s .3s cubic-bezier(.7,0,.2,1)}#rideau i:first-child{top:0}#rideau i:last-child{bottom:0}#rideau i::before{content:"ACTI";position:absolute;left:0;right:0;text-align:center;font:700 clamp(72px,26vw,180px)/1 Plex,system-ui,sans-serif;letter-spacing:-.06em;color:var(--fond)}#rideau i:first-child::before{bottom:-.5em}#rideau i:last-child::before{top:-.5em}#rideau::after{content:"";position:absolute;top:50%;left:0;right:0;height:2px;margin-top:-1px;background:var(--fond);transform:scaleX(0);transition:transform .3s cubic-bezier(.3,0,.1,1),opacity .1s .3s}#rideau.va::after{transform:none;opacity:0}#rideau.va i:first-child{transform:translateY(-101%)}#rideau.va i:last-child{transform:translateY(101%)}
+.cercle::view-transition-old(root),.cercle::view-transition-new(root){animation:none;mix-blend-mode:normal}
+#avis:not(:empty){animation:avis .3s cubic-bezier(.2,.8,.2,1)}@keyframes avis{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){.guet>*{opacity:1}.guet::before{transform:none}*,*::before,*::after{animation:none!important;transition:none!important}}
+.actions .fort+button{grid-column:1/-1}
+#vue>.seg,#vue>.ct>.seg{justify-self:start;margin-bottom:14px}
+.ct .chips [aria-pressed=true] i{background:var(--fond)!important;opacity:.6}
+.ligne.entre>.seg{flex:none}.echelle+.duo+p{margin:14px 0}

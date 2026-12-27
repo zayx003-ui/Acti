@@ -122,8 +122,9 @@ class Grille:
             self.ouvrir(c)
 
 
-def rejouer(b, v, zone, pas, bas, filtre, demi, debut):
-    """-> {jour: valeur à la clôture}, nombre d'ordres, gains affichés par la grille. Le vote du jour j ne sert qu'à partir de j + 1."""
+def rejouer(b, v, zone, pas, bas, filtre, demi, debut, agenda=None):
+    """-> {jour: valeur à la clôture}, nombre d'ordres, gains affichés par la grille. Le vote du jour j ne sert qu'à partir de j + 1.
+    `agenda`, s'il est donné, reçoit les jours où au moins un ordre a été servi."""
     g, r, jour = Grille(zone, pas, bas, demi), {}, None
     for t, o, h, l, c in b:
         j = t // JOUR
@@ -136,9 +137,23 @@ def rejouer(b, v, zone, pas, bas, filtre, demi, debut):
                 g.ouvrir(o)
             elif not oui and g.niv:
                 g.fermer(o)
+        avant = g.ordres
         g.bougie(o, h, l, c)
+        if agenda is not None and g.ordres > avant:
+            agenda.add(j)
         r[j] = g.valeur(c)
     return r, g.ordres, g.ventes_grille
+
+
+def rythme(marches, vote, l, js):
+    """À quoi ressemble l'attente : part du temps où au moins une grille est ouverte, plus longue pause sans aucun ordre, ordres par mois ouvert."""
+    agenda = set()
+    for c in DUO:
+        rejouer(marches[c], vote[c], l["zone"] / 100, l["pas"] / 100, l["bas"], l["filtre"], DEMI_ECART.get(c, DEMI_AUTRES), js[0], agenda)
+    ouverts = [j for j in js if any(vote[c].get(j - 1, 0) >= 2 for c in DUO)]
+    jours = [js[0], *sorted(j for j in agenda if js[0] <= j <= js[-1]), js[-1]]
+    pause, fin = max((b - a, b) for a, b in zip(jours, jours[1:]))
+    return {"ouvert": 100 * len(ouverts) / len(js), "actifs": 100 * (len(jours) - 2) / len(js), "pause": pause, "pause_debut": (fin - pause) * JOUR, "pause_fin": fin * JOUR}
 
 
 def quotidien(courbes, js):
@@ -186,6 +201,9 @@ def etudier(marches):
         l["reussi"], l["par_mois"] = all(l["criteres"].values()), x["ordres"] / ((z - a) / 365 * 12)
         l["famille"] = [sum(e["periodes"]["verification"]["rendement"] > 0 for e in essais if e["filtre"] == filtre), sum(e["filtre"] == filtre for e in essais),
                         sum(e["periodes"]["verification"]["ratio"] > seul["verification"]["ratio"] for e in essais if e["filtre"] == filtre)]
+        if filtre == "hausse":
+            l["rythme"] = m = rythme(marches, vote, l, js[a:z + 1])
+            print(f"::notice::Rythme : au moins une grille ouverte {m['ouvert']:.0f} % du temps, au moins un ordre {m['actifs']:.0f} % des jours, plus longue pause {m['pause']} jours")
         lignes.append(l)
         print(f"::notice::{l['titre']} ({x['nom']}) : début {p['rendement']:+.0f} % (baisse {p['baisse']:.0f} %), fin {q['rendement']:+.0f} % (baisse {q['baisse']:.0f} %), ratio {p['ratio']:.2f} puis {q['ratio']:.2f}, "
               f"{l['par_mois']:.0f} ordres par mois, contrôles {sum(l['criteres'].values())}/4. Gains de grille affichés {x['affiche']:+.0f} %, vrai résultat {x['periodes']['tout']['rendement']:+.0f} %. "

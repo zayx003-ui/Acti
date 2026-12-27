@@ -7,15 +7,14 @@
   const dire = (t, ms = 5200) => { if (file.length > 3) return; file.push([t, ms]); if (!parle) suite(); };
   function suite() { const x = file.shift(); if (!x) { parle = false; return; } parle = true; if (!PEPITE.ouvert()) PEPITE.dire(...x); setTimeout(suite, x[1] + 500); }
 
-  const PAGES = { Argent: 'Le tour du propriétaire', Solde: 'Tes sous sont ici', Marché: 'Qui monte, qui baisse ?', Historique: 'Tous tes trades', Graphiques: 'Flèche = achat ou vente', Statistiques: 'Les chiffres parlent', Risque: 'Le plus important, chef', Jour: 'Le point du jour', Badges: 'Beau tableau de chasse', Jeux: 'On joue, chef ?', Trader: 'À toi de jouer, chef !', Intelligence: 'Ici, on réfléchit avant d’acheter', Actus: 'Les nouvelles du jour', État: 'Petit contrôle technique', Réglages: 'On touche avec soin' };
+  const PAGES = { Argent: 'Le tour du propriétaire', Solde: 'Tes sous sont ici', Marché: 'Qui monte, qui baisse ?', Historique: 'Tous tes trades', Graphiques: 'Flèche = achat ou vente', Statistiques: 'Les chiffres parlent', Risque: 'Le plus important, chef', Jour: 'Le point du jour', Badges: 'Beau tableau de chasse', Jeux: 'On joue, chef ?', Intelligence: 'Ici, on réfléchit avant d’acheter', Actus: 'Les nouvelles du jour', État: 'Petit contrôle technique', Réglages: 'On touche avec soin' };
   const BLAGUES = ['Le Bitcoin fait du yoyo', 'Moi, je vaux de l’or', 'Je suis une valeur sûre', 'Stop-loss ? Stop, là !', 'Acheter haut ? Quel fada !', 'La patience, ça rapporte', 'Mon régime ? Des bougies', 'Peuchère, il hésite encore', 'Un creux ? Je goûte', 'Tranquille, on surveille', 'Je brille même en baisse', 'J’ai ma chambre, chef. Tu as vu ?', 'Je garde l’œil ouvert'];
   const HISTOIRE = ['Je suis né dans une mine de données.', 'Mon antenne ? Une vieille courbe du Bitcoin.', 'Avant, je triais des pièces. Très lentement.', 'Un jour, j’ai tout misé sur un caillou. Perdu.', 'Depuis, je ne sors jamais sans mon stop.', 'Et je t’ai trouvé, chef. Belle pioche !'];
-  const PERTE = { 'Stop-loss': 'Vendu au stop : la perte est coupée.', 'Durée maximale': 'Vendu : trop longtemps sans bouger.' };
 
   /* Tenue gagnée aux jeux : elle passe avant celle du moment. */
   const armoire = () => { try { return JSON.parse(localStorage.getItem('acti.jeux') || '{}'); } catch { return {}; } }, portee = () => armoire().porte || '';
-  /* Il grandit avec les trades terminés, simulation et réel ensemble. */
-  const trades = S => S ? S.sim.trades.length + S.reel.trades.length : 0, niveau = S => { const n = trades(S); return n >= 100 ? 3 : n >= 50 ? 2 : n >= 10 ? 1 : 0; };
+  /* Il grandit avec les ventes. Les trades vécus avant la grille comptent toujours. */
+  const trades = S => S ? (S.vecu || 0) + S.reel.trades.length : 0, niveau = S => { const n = trades(S); return n >= 100 ? 3 : n >= 50 ? 2 : n >= 10 ? 1 : 0; };
   function tenue(S, now = new Date()) {
     const m = now.getMonth() + 1, j = now.getDate(), h = now.getHours();
     if (lire('fete') && lire('fete') === `${j}/${m}`) return 'fete';
@@ -26,9 +25,9 @@
   const marche = () => { const v = bouge('j').map(x => x.v).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
   function habiller(S, mode) {
-    const m = S ? marche() : null, c = S?.[mode], p = c?.position, q = portee();
-    PEPITE.contexte({ teinte: armoire().teinte, ami: armoire().ami, niveau: niveau(S), argent: S && mode !== 'reel', reel: S && mode === 'reel' && S.reel.actif, tenue: q || tenue(S), lunettes: q === 'lunettes' || (!q && m != null && m > 2 && tenue(S) !== 'nuit'), antenne: m == null ? 0 : Math.max(-32, Math.min(38, -m * 7)) });
-    const bid = p && S.marche.find(x => x.paire === p.paire)?.bid; PEPITE.jauge(bid && p.objectif > p.stop ? 100 * (bid - p.stop) / (p.objectif - p.stop) : null);
+    const m = S ? marche() : null, q = portee();
+    PEPITE.contexte({ teinte: armoire().teinte, ami: armoire().ami, niveau: niveau(S), argent: false, reel: S && S.reel.actif, tenue: q || tenue(S), lunettes: q === 'lunettes' || (!q && m != null && m > 2 && tenue(S) !== 'nuit'), antenne: m == null ? 0 : Math.max(-32, Math.min(38, -m * 7)) });
+    PEPITE.jauge(null);
     return m;
   }
 
@@ -48,25 +47,18 @@
   function nouvelles(S, mode) {
     habiller(S, mode);
     const nv = niveau(S), vn = lire('niveau'); if (vn !== null && nv > +vn) { PEPITE.jouer('gagne'); PEPITE.son('gagne'); dire('J’ai grandi, chef ! Regarde ma médaille.', 8000); } if (vn !== String(nv)) ecrire('niveau', nv);
-    for (const [k, n] of [['reel', 'Réel'], ['sim', 'Simulation']]) {
-      const c = S[k], p = c.position, cle = 'pos.' + k, vu = lire(cle), id = p ? String(p.entree) : '';
-      if (vu !== null && id && vu !== id) { PEPITE.crypto(p.paire.split('-')[0]); PEPITE.son('achat'); dire(`${n} : achat de ${p.paire.split('-')[0]}`); } if (vu !== id) ecrire(cle, id);
-      const t = c.trades[0], ct = 'trade.' + k, vt = lire(ct);
-      if (t && vt !== null && vt !== t.id) { const g = t.pnl > 0, s = t.paire.split('-')[0]; PEPITE.jouer(g ? tire(['gagne', 'fusee', 'applaudit']) : 'triste'); PEPITE.son(g ? 'gagne' : 'triste'); PEPITE.vibre(g ? [20, 40, 20] : 30); dire(`${n} : ${s} ${g ? 'gagné !' : 'perdu.'} ${G(t.pnl).replace(/<[^>]+>/g, '')}`); if (g) dire(`${t.motif}. Bien joué, le bot`); else { dire(PERTE[t.motif] || t.motif + '.'); dire(`Il reste ${A(c.valeur)}. Ça arrive, chef.`, 6000); } }
-      if (!t ? vt !== '' : vt !== t.id) ecrire(ct, t?.id || '');
-      if (!c.actif) continue;
-      const seuil = c.somme * S.reglages.perte_totale / 100, perdu = c.somme - c.valeur;
-      if (seuil > 0 && perdu >= seuil * .75 && unJour('limite.' + k)) { PEPITE.jouer('surpris'); dire(`${n} : limite de perte proche ! ${A(perdu)} perdus sur ${A(seuil)}.`, 9000); }
-      const s3 = c.trades.slice(0, 3); if (s3.length === 3 && s3.every(x => x.pnl <= 0) && lire('pause.' + k) !== s3[0].id) { ecrire('pause.' + k, s3[0].id); dire(`${n} : 3 pertes d’affilée. Une pause, chef ?`, 9000); }
-    }
+    { const c = S.reel, x = S.grille.mvts[0], id = x ? String(x[0]) + x[1] + x[2] : '', vu = lire('mvt');
+      if (vu !== null && id && vu !== id) { const n = GRILLE.nom(x[1]); if (x[2] === 'achat') { PEPITE.crypto(x[1]); PEPITE.son('achat'); dire(`Étage acheté : ${n}.`); } else { const g = x[5] > 0; PEPITE.jouer(g ? tire(['gagne', 'fusee', 'applaudit']) : 'triste'); PEPITE.son(g ? 'gagne' : 'triste'); PEPITE.vibre(g ? [20, 40, 20] : 30); dire(`${n} vendu : ${G(x[5]).replace(/<[^>]+>/g, '')}`); if (!g) dire(`Il reste ${A(c.valeur)}. Ça arrive, chef.`, 6000); } }
+      if (vu !== id) ecrire('mvt', id);
+      const seuil = c.somme * S.reglages.perte_totale / 100, perdu = c.somme - c.valeur; if (c.actif && seuil > 0 && perdu >= seuil * .75 && unJour('limite.reel')) { PEPITE.jouer('surpris'); dire(`Limite de perte proche ! ${A(perdu)} perdus sur ${A(seuil)}.`, 9000); } }
     const f = bouge('j').filter(x => x.v != null).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0]; if (f && Math.abs(f.v) >= 8 && unJour('fort.' + f.paire)) { const s = f.paire.split('-')[0]; PEPITE.crypto(s, 'montre'); dire(`${s} : ${f.v > 0 ? '+' : ''}${N(f.v, 1)} % en 24 h`); }
-    const d = new Date(), b = S.sim.btc0, prix = S.marche.find(x => x.paire === 'BTC-EUR')?.bid; if (d.getDay() === 0 && b && prix && unJour('btc')) { const bot = 100 * (S.sim.valeur / S.sim.somme - 1), btc = 100 * (prix / b.prix - 1); dire(`Simulation ${N(bot, 1)} %, Bitcoin ${N(btc, 1)} %. ${bot > btc ? 'Le bot mène !' : 'Le Bitcoin mène.'}`, 8000); }
+    const d = new Date(), b = S.reel.btc0, prix = S.marche.find(x => x.paire === 'BTC-EUR')?.bid; if (d.getDay() === 0 && S.reel.actif && b && prix && unJour('btc')) { const bot = 100 * (S.reel.valeur / S.reel.somme - 1), btc = 100 * (prix / b.prix - 1); dire(`La grille ${N(bot, 1)} %, Bitcoin ${N(btc, 1)} %. ${bot > btc ? 'Elle mène !' : 'Le Bitcoin mène.'}`, 8000); }
   }
 
   window.VIE = {
     trades, niveau, lire, ecrire, auPlus, unJour,
     bonjour, nouvelles, habiller, dire,
-    page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Actus: 'journal', État: 'telescope', Assistant: 'reverence', Intelligence: 'bouclier', Trader: 'jongle' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
+    page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Actus: 'journal', État: 'telescope', Assistant: 'reverence', Intelligence: 'bouclier' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
     anniversaire: v => v === undefined ? lire('fete') || '' : ecrire('fete', v),
   };
   setInterval(() => { if (document.hidden || PEPITE.ouvert() || PEPITE.inactif() < 9e4 || !auPlus('blague', 18e5)) return; dire(tire(BLAGUES), 4500); }, 3e4);

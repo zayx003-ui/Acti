@@ -147,7 +147,7 @@ function fusee(zone, fini, hud) {
     if (!fin && (y < 20 || y > H - 20)) mort();
     s.c.etat = [y, vy, (l.find(o => o.x > X - 34) || { a: 0, b: H }).a / 2 + (l.find(o => o.x > X - 34) || { a: 0, b: H }).b / 2];
     x.save(); x.translate(X, y); x.rotate(Math.max(-.35, Math.min(.45, vy))); if (appui && !fin) { x.fillStyle = '#f0892f'; x.beginPath(); x.ellipse(0, 36, 11, 15 + Math.random() * 8, 0, 0, 7); x.fill(); x.fillStyle = '#ffe08a'; x.beginPath(); x.ellipse(0, 33, 6, 9, 0, 0, 7); x.fill(); } pepite(x, 0, 32, 66, { t, joie: joie > 0, triste: fin, saut: true }); x.restore();
-    if (!parti) { x.fillStyle = css('--mut'); x.font = '16px Geist,system-ui'; x.textAlign = 'center'; x.fillText('Touche pour décoller', W / 2, H * .75); }
+    if (!parti) { x.fillStyle = css('--mut'); x.font = '16px Plex,system-ui'; x.textAlign = 'center'; x.fillText('Touche pour décoller', W / 2, H * .75); }
   });
   function mort() { if (fin) return; fin = true; window.PEPITE?.son('triste'); window.PEPITE?.vibre(50); tm = setTimeout(() => fini(pts), 700); }
   s.c.onpointerdown = e => { parti = appui = true; s.c.setPointerCapture?.(e.pointerId); }; s.c.onpointerup = s.c.onpointercancel = () => { appui = false; };
