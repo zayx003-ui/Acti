@@ -1,0 +1,13 @@
+name: Essai prix
+on:
+  push:
+    branches: [essai-jour]
+permissions:
+  contents: read
+jobs:
+  pas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -u essai_jour.py
