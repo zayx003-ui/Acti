@@ -34,6 +34,7 @@ MOYENNES = (50, 100, 200)
 # « Commencer sans attendre » (demandé par le propriétaire, testé le 27/12/2026) : au rythme calme seulement, et seulement si la crypto vaut
 # au moins 30 % de moins que son plus haut des 60 derniers jours. Une sortie par le bas, ou un vote qui dit oui, rend la main au vote.
 CHUTE = 30
+MARGE = 1.01               # au plus un centième de la dernière crypto reste de côté
 RAPPEL = 5 * JOUR          # on prévient avant l'extinction automatique
 
 
@@ -240,12 +241,14 @@ class Grille:
             total = sum(x["cash"] for x in libres)
             for x in libres:
                 x["cash"] = total / len(libres)
-        c["mise"] = c["cash"] / (2 * self.n)
+        libre = self.c.p.soldes().get("EUR", {}).get("libre", 0)
+        # Pour chaque achat en attente, Revolut X réserve un peu plus que son prix (les frais possibles). Quand toute la somme est engagée,
+        # il manque alors un centime à la dernière crypto : on garde cette marge au lieu de rester bloqué.
+        c["mise"] = min(c["cash"], libre / MARGE) / (2 * self.n) if libre >= .98 * c["cash"] else c["cash"] / (2 * self.n)
         if c["mise"] < self.plancher(k, i) * 1.01:
             c["attend"] = f"Somme trop petite : il faut {fr(self.plancher(k, i) * 1.03 * 2 * self.n)} € par crypto"
             return
-        libre = self.c.p.soldes().get("EUR", {}).get("libre", 0)
-        if libre < c["cash"]:
+        if libre < .98 * c["cash"]:
             raise ErreurAPI(f"il manque {fr(c['cash'] - libre)} € libres sur Revolut X pour ouvrir la grille")
         milieu = (t["bid"] + t["ask"]) / 2
         c["niv"] = [milieu * (1 + self.pas) ** j for j in range(-self.n, self.n + 1)]
@@ -379,9 +382,15 @@ class Grille:
                 for n in plan:
                     c["et"][n]["ordre"], c["et"][n]["s"] = None, c["et"][n]["s"] - 1
                 raise ErreurAPI("Sauvegarde impossible : aucun ordre envoyé") from err
+        souci = None
         for n in perdus + plan:
             if not c["et"][n]["ordre"]["id"]:
-                self._envoyer(c["et"][n], paire, t)
+                try:
+                    self._envoyer(c["et"][n], paire, t)
+                except Refus as err:  # un étage refusé n'empêche pas de poser les autres
+                    souci = souci or err
+        if souci:
+            raise souci
 
     def _envoyer(self, x, paire, t):
         o = x["ordre"]

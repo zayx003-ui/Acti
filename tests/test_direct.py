@@ -456,6 +456,26 @@ class Direct(Base):
         self.assertAlmostEqual(g["d"] / p, 1, delta=.002)
         self.assertAlmostEqual(g["e"] + g["q"] * p * (1 - self.g.taker / 100) + self.g.e["cases"]["ETH"]["cash"], self.g.valeur(), places=6)
 
+    def test_toute_la_somme_engagee_et_frais_reserves(self):
+        """27/12/2026, en vrai : 5 € pile sur Revolut X, le Bitcoin s'ouvre, puis il manque un centime à l'Ether à chaque passage."""
+        self.x.reserve, self.x.soldes["EUR"][0], self.n = D("0.008"), D("5"), {"BTC": 3, "ETH": 3}
+        self.brancher()
+        self.allumer()
+        self.tour()
+        self.assertEqual((self.r.probleme, len(self.actifs()), [c["etat"] for c in self.g.e["cases"].values()]), ("", 36, ["marche"] * 2))
+        self.assertGreaterEqual(self.x.soldes["EUR"][0], 0)
+        self.accord()
+        for f in (.9, 1.05, .8, 1.2):  # aller-retours : jamais de solde insuffisant
+            for p in ("BTC-EUR", "ETH-EUR"):
+                self.x.bouger(p, float(self.x.px(p)) * f)
+            self.tour()
+            self.tour()
+            self.assertEqual(self.r.probleme, "")
+        self.dire("grille_off")
+        self.tour()
+        self.assertEqual(self.actifs(), [])
+        self.accord(.006)
+
     # ---------------------------------------------------------------- commencer sans attendre le vote
     def elan(self, btc=40, eth=10):
         self.n = {"BTC": 0, "ETH": 1}

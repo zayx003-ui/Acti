@@ -16,6 +16,7 @@ class Bourse:
         self.b, self.now, self.cle = bougies, now, publique  # {paire: bougies}
         self.soldes = {"EUR": [D(eur), D(0)]}  # libre, bloqué
         self.ordres, self.force, self.pannes, self.recus = {}, {}, set(), []
+        self.bloques = {}
         self.hasard = None  # fonction qui dit si cet appel tombe en panne
 
     def px(self, p):
@@ -23,6 +24,8 @@ class Bourse:
             return D(str(self.force[p]))
         x = self.b[p][(self.now - self.b[p][0][0]) // H]
         return D(str(round(x[1] + (x[4] - x[1]) * (self.now % H) / H, 2)))
+
+    reserve = D(0)  # part bloquée en plus du prix d'un achat en attente (frais possibles)
 
     def _s(self, dev):
         return self.soldes.setdefault(dev, [D(0), D(0)])
@@ -89,7 +92,7 @@ class Bourse:
         o["price"], o["execution_instructions"] = x["price"], x["execution_instructions"]
         limite, dev = D(x["price"]), "EUR" if sens == "buy" else base
         croise = limite >= prix * D("1.0002") if sens == "buy" else limite <= prix * D("0.9998")
-        cout = q * limite if sens == "buy" else q
+        cout = self.bloques[o["id"]] = q * limite * (1 + self.reserve) if sens == "buy" else q
         if self._s(dev)[0] < cout:
             return 400, {"message": "Insufficient balance"}
         if croise and "post_only" in x["execution_instructions"]:
@@ -111,7 +114,8 @@ class Bourse:
                 continue
             limite, q, base = D(o["price"]), D(o["quantity"]), p.split("-")[0]
             if o["side"] == "buy" and D(str(bas)) * D("1.0002") < limite:
-                self._s("EUR")[1] -= q * limite
+                self._s("EUR")[1] -= self.bloques[o["id"]]
+                self._s("EUR")[0] += self.bloques[o["id"]] - q * limite
                 self._s(base)[0] += q
             elif o["side"] == "sell" and D(str(haut)) * D("0.9998") > limite:
                 self._s(base)[1] -= q
@@ -201,7 +205,7 @@ class Bourse:
                         return self.rep(400, {"message": "not active"})
                     o["status"] = "cancelled"
                     achat = o["type"] == "limit" and o["side"] == "buy"
-                    s, n = moi._s("EUR" if achat else o["symbol"].split("/")[0]), D(o["quantity"]) * (D(o["price"]) if achat else 1)
+                    s, n = moi._s("EUR" if achat else o["symbol"].split("/")[0]), moi.bloques[o["id"]] if achat else D(o["quantity"])
                     s[0] += n
                     s[1] -= n
                     return self.rep(204)
