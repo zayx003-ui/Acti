@@ -181,14 +181,20 @@ def main(sortie, ancien=None, client=None, jours=JOURS, tirages=1000):
     qual = {p: qualite(b) for p, b in donnees.items()}
     for p, x in qual.items():
         print(p, x["bougies"], "bougies, manque", x["manque"], ", 30 j", x["manque_30j"], ", 48 h", x["manque_48h"], ", plus long", x["plus_long"], ", sans échange", x["sans_echange"], f", écart {ecarts.get(p, 0):.3f} %")
-    cahier = (json.loads(open(ancien).read()).get("cahier", []) if ancien else [])[-60:]
+    avant = {}
+    if ancien:
+        with open(ancien) as f:
+            avant = json.load(f)
+    cahier = avant.get("cahier", [])[-60:]
     cahier.append({"t": int(time.time() * 1000), "version": S.VERSION, "empreinte": empreinte, "essais": [e[0] for e in ESSAIS], "reussis": [l["id"] for l in lignes if l["reussi"]]})
-    json.dump({"t": int(time.time() * 1000), "version": S.VERSION, "empreinte": empreinte, "graine": GRAINE, "debut": debut, "coupe": coupe, "fin": fin,
+    resultat = {"t": int(time.time() * 1000), "version": S.VERSION, "empreinte": empreinte, "graine": GRAINE, "debut": debut, "coupe": coupe, "fin": fin,
                "cryptos": len(donnees), "lignes": lignes, "criteres": CRITERES, "notes": notes, "garder": garder,
                "strategies": {k: {"n": len(x), "moyenne": st.mean(x) if x else None} for k, x in strat.items()},
                "monte_carlo": {"trades": 100, "bas": q(fins, .05), "milieu": q(fins, .5), "haut": q(fins, .95), "perte": 100 * sum(x < 0 for x in fins) / len(fins) if fins else None,
                                "baisse": q(pires, .5), "baisse_forte": q(pires, .95)},
-               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier}, open(sortie, "w"), ensure_ascii=False)
+               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier, "lentes": avant.get("lentes")}
+    with open(sortie, "w") as f:
+        json.dump(resultat, f, ensure_ascii=False)
     print(f"Terminé en {time.time() - debut_h:.0f} s")
 
 

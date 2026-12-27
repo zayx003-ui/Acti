@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import backtest as B
 import labo
+import labo_lent as L
 import strategie as S
 
 
@@ -59,6 +60,25 @@ class TestLabo(unittest.TestCase):
         self.assertEqual(B.suite(f, 5, .05, .1, cfg)[1], "Stop-loss")
         f["l"][6] = 100.0  # le prix ne redescend pas : l'ordre d'attente n'est pas servi
         self.assertIsNone(B.suite(f, 5, .05, .1, cfg, attente=True))
+
+    def test_regles_lentes(self):
+        r, prix = random.Random(3), {}
+        for c in ("BTC", "ETH"):
+            x, b = 100.0, []
+            for i in range(900):
+                o, x = x, x * (1 + r.gauss(.002 * math.sin(i / 90), .03))
+                b.append([i * L.JOUR, o, max(o, x) * 1.01, min(o, x) * .99, x])
+            prix[c] = b
+        self.assertEqual(L.etudier(prix, 20)["lignes"], L.etudier(prix, 20)["lignes"])
+        for genre, n in (("moyenne", 100), ("record", 55)):  # changer le futur ne change pas les décisions passées
+            a = L.positions(prix["BTC"], genre, n, True)
+            b = L.positions(prix["BTC"][:600] + [[t, 1, 1, 1, 1] for t in range(300)], genre, n, True)
+            self.assertEqual(a[:600], b[:600])
+            self.assertTrue(any(a))
+        plat = [[i * L.JOUR, 100, 100, 100, 100] for i in range(10)]
+        g, ordres = L.jouer([plat], [[1.0] * 10], 1, 10)
+        self.assertEqual(ordres, 1)
+        self.assertAlmostEqual(sum(g), -L.COUT)  # prix plat : on ne perd que le coût d'un seul ordre
 
 
 if __name__ == "__main__":

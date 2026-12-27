@@ -11,7 +11,7 @@ permissions:
   contents: write
 concurrency:
   group: labo
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   labo:
     runs-on: ubuntu-latest
