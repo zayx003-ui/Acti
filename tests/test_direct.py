@@ -87,7 +87,7 @@ class Direct(Base):
 
     def test_refus_d_allumer(self):
         self.r.e["reglages"]["somme"] = 2  # somme gardée de l'ancienne version
-        self.assertIn("au moins 3.71", self.dire("grille_on")["texte"])
+        self.assertIn("au moins 3,71", self.dire("grille_on")["texte"])
         self.r.regler({"somme": 11})
         self.assertIn("Pas possible", self.dire("grille_on")["texte"])
         self.r.regler({"somme": 5})
@@ -151,6 +151,21 @@ class Direct(Base):
         self.tour()
         self.assertEqual(sum(x["q"] > 0 for x in self.btc()["et"]), 18)
         self.assertGreaterEqual(float(sum(self.x.soldes["EUR"])), 7.49)  # 5 € jamais confiés + 2,50 € de l'Ether qui attend
+
+    def test_minimum_en_crypto(self):
+        """Revolut X fixe aussi un minimum en crypto : s'il est plus grand, la somme minimum suit, et rien n'est ouvert en dessous."""
+        self.r.lire_marche()
+        self.r.grille.prix_du_moment(self.r.prix)
+        self.assertAlmostEqual(self.g.minimum(self.r.infos), 3.708, places=3)
+        self.r.infos["BTC-EUR"]["min"] = .00001
+        self.assertGreater(self.g.minimum(self.r.infos), 15)
+        self.assertIn("Il faut au moins", self.dire("grille_on")["texte"])
+        self.r.infos["BTC-EUR"]["min"] = 1e-8
+        self.allumer()
+        self.r.infos["BTC-EUR"]["min"] = .00001
+        self.tour()
+        self.assertEqual(self.achats(), [])
+        self.assertIn("Somme trop petite", self.btc()["attend"])
 
     def test_plafond_dans_le_courtier(self):
         with self.assertRaises(ErreurAPI):

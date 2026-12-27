@@ -31,7 +31,7 @@ import grille
 import ia
 import poche
 import strategie as S
-from compte import PLAFOND, Compte, RevolutXReel, eu, neuf, pc, px
+from compte import PLAFOND, Compte, RevolutXReel, eu, fr, neuf, pc, px
 from prive import ComptePrive
 from revolutx import BASE, ErreurAPI, RevolutX
 
@@ -209,11 +209,12 @@ class Robot:
             raise ValueError("La clé Revolut X n'est pas encore configurée")
         if not self.infos:
             self.lire_marche()
+        g.prix_du_moment(self.prix)
         if somme < g.minimum(self.infos):
-            raise ValueError(f"Il faut au moins {g.minimum(self.infos):.2f} € : un ordre minimum par étage. Change la somme dans Réglages")
+            raise ValueError(f"Il faut au moins {fr(g.minimum(self.infos))} € : un ordre minimum par étage. Change la somme dans Réglages")
         libre = self.lire_solde()
         if libre < somme:
-            raise ValueError(f"Pas possible : {libre:.2f} € disponibles sur Revolut X pour {somme:g} € demandés")
+            raise ValueError(f"Pas possible : {fr(libre)} € disponibles sur Revolut X pour {fr(somme)} € demandés")
         g.allumer(somme, self.now(), DUREE_REEL)
         self.noter(f"Grille allumée pour {DUREE_REEL} jours", "trade")
         self.prevenir(f"La grille est allumée pour {DUREE_REEL} jours", f"Elle joue avec {eu(somme)} au maximum. Tu peux tout arrêter quand tu veux.")
@@ -501,6 +502,8 @@ class Robot:
         souci = g.passer(self.now(), self.prix, self.prix_t, self.infos, lambda k: self.client.bougies(f"{k}-EUR", (jour - 365) * JOUR, self.now(), 1440))
         ok = g.e["votes"]["jour"] == jour
         vote = ", ".join(f"{grille.NOMS[k]} {g.e['votes'][k]['n']} sur 3" for k in grille.CRYPTOS if k in g.e["votes"])
+        print("::notice::Plus petits ordres acceptés : " + ", ".join(f"{k} {self.infos[k + '-EUR']['min']:g} et {self.infos[k + '-EUR']['min_devise']:g} €, pas de {self.infos[k + '-EUR']['pas']} et {self.infos[k + '-EUR']['pas_prix']} €"
+                                                                      for k in grille.CRYPTOS if f"{k}-EUR" in self.infos) + f". Somme minimum : {g.minimum(self.infos):.2f} €")
         print(f"::notice::Vote du jour : {vote if ok else 'pas encore lu'}")  # calculé sur des prix publics. Jamais d'ordre ni de montant ici
         if souci:
             texte = self.panne("Grille", souci)

@@ -73,11 +73,13 @@ class Grille:
     def oui(self, k):
         return self.e["votes"].get(k, {}).get("n", 0) >= OUI
 
-    @staticmethod
-    def minimum(infos=None):
+    def plancher(self, k, i):
+        """Plus petit ordre accepté pour cette crypto, en euros. Le minimum en crypto pèse surtout sur l'étage le plus haut."""
+        return max(MINI, i.get("min_devise") or 0, (i.get("min") or 0) * self.e["cases"][k]["bid"] * (1 + PAS) ** N)
+
+    def minimum(self, infos=None):
         """Somme la plus petite possible : un ordre minimum par étage, avec un peu de marge."""
-        m = max([MINI] + [(infos or {}).get(f"{k}-EUR", {}).get("min_devise") or 0 for k in CRYPTOS])
-        return m * 1.03 * 2 * N * len(CRYPTOS)
+        return max(self.plancher(k, (infos or {}).get(f"{k}-EUR", {})) for k in self.e["cases"]) * 1.03 * 2 * N * len(CRYPTOS)
 
     def allumer(self, somme, now, duree):
         e = self.e
@@ -89,6 +91,11 @@ class Grille:
         if self.e["actif"]:
             self.e["actif"], self.e["raison"] = False, raison
             self.noter(f"Grille arrêtée : {raison}", "alerte")
+
+    def prix_du_moment(self, prix):
+        for k, c in self.e["cases"].items():
+            if f"{k}-EUR" in prix:
+                c["bid"] = prix[f"{k}-EUR"]["bid"]
 
     # ------------------------------------------------------------ vote, une fois par jour
     def decider(self, now, lire_jours):
@@ -113,9 +120,7 @@ class Grille:
     def passer(self, now, prix, prix_t, infos, lire_jours):
         """Relève ce qui s'est passé, puis remet les ordres en place. -> première erreur, s'il y en a une."""
         e, souci, self.faits = self.e, None, []
-        for k, c in e["cases"].items():
-            if f"{k}-EUR" in prix:
-                c["bid"] = prix[f"{k}-EUR"]["bid"]
+        self.prix_du_moment(prix)
         try:
             self.decider(now, lire_jours)
         except Exception as err:
@@ -187,8 +192,8 @@ class Grille:
             for x in libres:
                 x["cash"] = total / len(CRYPTOS)
         c["mise"] = c["cash"] / (2 * N)
-        if c["mise"] < max(MINI, i.get("min_devise") or 0) * 1.01:
-            c["attend"] = f"Somme trop petite : il faut {fr(max(MINI, i.get('min_devise') or 0) * 1.03 * 2 * N)} € par crypto"
+        if c["mise"] < self.plancher(k, i) * 1.01:
+            c["attend"] = f"Somme trop petite : il faut {fr(self.plancher(k, i) * 1.03 * 2 * N)} € par crypto"
             return
         libre = self.c.p.soldes().get("EUR", {}).get("libre", 0)
         if libre < c["cash"]:
