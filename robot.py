@@ -523,7 +523,9 @@ class Robot:
         self.e["courbes"][p] = {"t": b[-1][0] + HEURE, "c": [x and float(f"{x:.6g}") for x in c]}
 
     # ----------------------------------------------------------------- passage
-    def passage(self):
+    def passage(self, presse=False):
+        """`presse` : quelqu'un attend devant l'écran. L'analyse de l'heure et les actualités attendront le prochain passage."""
+        presse = presse and self.e["heure_faite"] >= self.now() - 4 * HEURE
         self.lire_marche()
         if self.prive:
             try:
@@ -537,10 +539,12 @@ class Robot:
         self._surveiller_poches()
         self.faire_grille()
         self.faire_essai()
-        self.analyser()
+        if not presse:
+            self.analyser()
         self.resumer()
         self.annoncer()
-        self.lire_actus()
+        if not presse:
+            self.lire_actus()
         if self.prive:
             try:
                 self.lire_solde()
@@ -617,7 +621,7 @@ class Robot:
                 self.e["erreurs"][f"averti:{texte}"] = self.now()
                 self.prevenir("⚠️ Réel : regarde Revolut X", "Je n'arrive pas à contrôler ta position. Vérifie qu'elle a bien un stop.", urgent=True)
 
-    def graphes(self, ancien=lambda nom: None):
+    def graphes(self, ancien=lambda nom: None, presse=False):
         """Bougies 1 h, 4 h et 1 jour pour la page Graphiques. Données publiques, donc non chiffrées."""
         now, sortie, jours = self.now(), {}, {}
         cible = now - now % HEURE - HEURE
@@ -627,7 +631,7 @@ class Robot:
             g = ancien(nom)
             suivie = nom in self.e["reglages"]["cryptos"]
             try:
-                if not g or not g["h"] or g["h"][-1][0] < (cible if suivie else cible - (TOUR - 1) * HEURE):
+                if not g or not g["h"] or not presse and g["h"][-1][0] < (cible if suivie else cible - (TOUR - 1) * HEURE):
                     b = self.brut.get(p)  # déjà téléchargées pour l'analyse : rien à redemander
                     hier = (now // JOUR - 1) * JOUR
                     g = {"h": propre(b[-600:] if b else self.client.bougies(p, cible - 599 * HEURE, now)),
@@ -845,7 +849,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
             print("::warning::Commande illisible, ignorée")
     try:
         r.reprendre_passe(deja["passe.json.gz"].result() if deja else None)
-        r.passage()
+        r.passage(presse=bool(commande))
         print("Passage terminé")
     except Exception as err:
         r.probleme = r.panne("Passage", err)
@@ -877,7 +881,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     if r.infos:
         (site / "bougies").mkdir(exist_ok=True)
         try:
-            for nom, g in r.graphes(ancien_graphe).items():
+            for nom, g in r.graphes(ancien_graphe, bool(commande)).items():
                 (site / "bougies" / f"{nom}.json").write_text(json.dumps(g, separators=(",", ":")))
             if r.passe:
                 (site / "bougies" / "passe.json.gz").write_bytes(gzip.compress(json.dumps(r.passe, separators=(",", ":")).encode(), 5))

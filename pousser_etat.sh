@@ -3,7 +3,7 @@
 set -euo pipefail
 [ -f "$1" ] || exit 0
 # Jamais autre chose que l'état chiffré : un fichier minuscule ou lisible ne doit pas l'écraser.
-if [ "$(stat -c %s "$1")" -lt 2000 ] || [ "$(head -c 1 "$1")" = "{" ]; then
+if [ "$(stat -c %s "$1")" -lt 600 ] || [ "$(head -c 1 "$1")" = "{" ]; then
   echo "::error::Ce fichier n'est pas l'état du bot : rien n'est écrasé"
   exit 1
 fi

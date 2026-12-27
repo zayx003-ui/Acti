@@ -345,9 +345,24 @@ class Commandes(Base):
             self.assertEqual((w["guet"], w["silence"]), ([], False))
             sw = (s / "sw.js").read_text()  # l'appli gardée sur le téléphone : tous les fichiers, et une version
             self.assertNotIn("__", sw)
-            for f in [*(s / "js").glob("*"), s / "index.html"]:
+            for f in [x for x in (s / "js").rglob("*") if x.is_file()] + [s / "index.html"]:
                 self.assertIn(json.dumps(str(f.relative_to(s))), sw)
             self.assertNotIn('"donnees.json"', sw)
+
+    def test_passage_presse_ne_refait_pas_l_analyse(self):
+        """Une commande venue de la page n'attend pas l'analyse de l'heure. Elle est faite au passage suivant."""
+        self.r.passage()
+        fait = self.r.e["heure_faite"]
+        self.assertGreater(fait, 0)
+        self.x.now += H
+        self.r.passage(presse=True)
+        self.assertEqual((self.r.e["heure_faite"], self.r.probleme), (fait, ""))
+        self.r.passage()
+        self.assertGreater(self.r.e["heure_faite"], fait)
+        self.x.now += 6 * H  # trop vieux : on analyse quand même
+        fait = self.r.e["heure_faite"]
+        self.r.passage(presse=True)
+        self.assertGreater(self.r.e["heure_faite"], fait)
 
     def test_resume_du_dimanche(self):
         self.x.now += (6 - time.gmtime(self.x.now / 1000).tm_wday) * S.JOUR
