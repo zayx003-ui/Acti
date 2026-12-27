@@ -1,0 +1,25 @@
+name: Essai prix
+on:
+  push:
+    branches: [essai-prix]
+permissions:
+  contents: read
+jobs:
+  cors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          O=https://zayx003-ui.github.io
+          for u in "https://revx.revolut.com/api/1.0/public/last-trades" "https://revx.revolut.com/api/1.0/public/order-book/BTC-EUR" "https://api.kraken.com/0/public/Ticker?pair=XBTEUR,ETHEUR,PEPEEUR" "https://data-api.binance.vision/api/v3/ticker/bookTicker?symbols=%5B%22BTCEUR%22,%22ETHEUR%22,%22PEPEEUR%22%5D" "https://api.coinbase.com/v2/prices/BTC-EUR/spot"; do
+            curl -s -m 15 -D h -o b -H "Origin: $O" "$u" || true
+            echo "::notice::$u : $(head -1 h | tr -d '\r') | $(grep -i '^access-control-allow-origin' h | tr -d '\r') | $(grep -i '^cache-control' h | tr -d '\r') | $(head -c 260 b | tr -d '\n')"
+          done
+          curl -s -m 15 -D h -o b -X OPTIONS -H "Origin: $O" -H "Access-Control-Request-Method: GET" https://revx.revolut.com/api/1.0/public/order-book/BTC-EUR || true
+          echo "::notice::preflight revx : $(tr -d '\r' < h | tr '\n' ' ' | head -c 500)"
+  pas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -u essai_pas.py
