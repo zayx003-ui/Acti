@@ -192,7 +192,7 @@ def main(sortie, ancien=None, client=None, jours=JOURS, tirages=1000):
                "strategies": {k: {"n": len(x), "moyenne": st.mean(x) if x else None} for k, x in strat.items()},
                "monte_carlo": {"trades": 100, "bas": q(fins, .05), "milieu": q(fins, .5), "haut": q(fins, .95), "perte": 100 * sum(x < 0 for x in fins) / len(fins) if fins else None,
                                "baisse": q(pires, .5), "baisse_forte": q(pires, .95)},
-               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier, "lentes": avant.get("lentes")}
+               "donnees": {p: {**x, "ecart": ecarts.get(p)} for p, x in qual.items()}, "cahier": cahier, "lentes": avant.get("lentes"), "actif": avant.get("actif")}
     with open(sortie, "w") as f:
         json.dump(resultat, f, ensure_ascii=False)
     print(f"Terminé en {time.time() - debut_h:.0f} s")

@@ -1,0 +1,35 @@
+name: Labo actif
+# Mode actif sur un an de prix publics Revolut X. Aucune clé ici.
+on:
+  schedule:
+    - cron: "17 6 * * 0"
+  push:
+    branches: [main]
+    paths: ["labo_actif.py", ".github/workflows/labo-actif.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: labo
+  cancel-in-progress: false
+jobs:
+  labo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet cryptography==50.0.1
+      - name: Tester
+        run: |
+          mkdir -p travail
+          if git fetch --quiet --depth 1 origin labo 2> /dev/null; then git show FETCH_HEAD:labo.json > travail/labo.json; fi
+          python3 -u labo_actif.py travail/labo.json
+      - name: Publier les résultats
+        run: |
+          blob=$(git hash-object -w travail/labo.json)
+          arbre=$(printf '100644 blob %s\tlabo.json\n' "$blob" | git mktree)
+          commit=$(git -c user.name=acti -c user.email=acti@users.noreply.github.com commit-tree "$arbre" -m "Résultats du Labo")
+          git push --quiet --force origin "$commit:refs/heads/labo"
