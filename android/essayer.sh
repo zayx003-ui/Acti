@@ -23,7 +23,7 @@ if adb root > /dev/null 2>&1; then
 <map>
     <boolean name="direct" value="true" />
     <long name="widget_t" value="1" />
-    <string name="widget">{&quot;silence&quot;:false,&quot;somme&quot;:5,&quot;reste&quot;:0,&quot;frais&quot;:0.09,&quot;guet&quot;:[{&quot;k&quot;:&quot;BTC&quot;,&quot;n&quot;:&quot;Bitcoin&quot;,&quot;d&quot;:40000,&quot;q&quot;:0,&quot;e&quot;:2.55,&quot;o&quot;:[[&quot;v&quot;,2],[&quot;a&quot;,1]]},{&quot;k&quot;:&quot;ETH&quot;,&quot;n&quot;:&quot;Ether&quot;,&quot;d&quot;:1000,&quot;q&quot;:0,&quot;e&quot;:2.55,&quot;o&quot;:[[&quot;a&quot;,1]]}]}</string>
+    <string name="widget">{&quot;silence&quot;:false,&quot;somme&quot;:5,&quot;reste&quot;:0,&quot;frais&quot;:0.09,&quot;guet&quot;:[{&quot;k&quot;:&quot;BTC&quot;,&quot;n&quot;:&quot;Bitcoin&quot;,&quot;d&quot;:40000,&quot;b&quot;:1,&quot;h&quot;:90000,&quot;s&quot;:0.005,&quot;q&quot;:0,&quot;e&quot;:2.55,&quot;o&quot;:[[&quot;v&quot;,2],[&quot;a&quot;,1]]},{&quot;k&quot;:&quot;ETH&quot;,&quot;n&quot;:&quot;Ether&quot;,&quot;d&quot;:1000,&quot;b&quot;:900,&quot;h&quot;:3000,&quot;s&quot;:0.006,&quot;q&quot;:0,&quot;e&quot;:2.55,&quot;o&quot;:[[&quot;a&quot;,1]]}]}</string>
 </map>
 XML
   adb push /tmp/acti.xml /data/data/fr.acti.bot/shared_prefs/acti.xml > /dev/null
@@ -39,6 +39,19 @@ XML
   if grep -q 'Ether est' /tmp/notifs.txt; then echo "alerte de trop"; exit 1; fi
   grep -q 'Ta grille : +2,0' /tmp/notifs.txt
   grep -E 'android.(title|text|bigText)=' /tmp/notifs.txt | grep -E 'grille|Bitcoin|Ether' | sort -u | head -8
+  adb shell cmd statusbar expand-notifications; sleep 12
+  adb exec-out screencap -p > android/sortie/notif1.png || true
+  # déplier la notification fixe
+  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1 || true
+  python3 - "$(adb shell cat /sdcard/u.xml)" > "$RUNNER_TEMP/tap" <<'PY' || true
+import re, sys
+x = sys.argv[1]; k = x.find("Ta grille")
+m = re.search(r'expand_button[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x[k:]) or re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x[k:])
+a, b, c, d = map(int, m.groups()); print((a + c) // 2, (b + d) // 2)
+PY
+  echo "toucher : $(cat "$RUNNER_TEMP/tap")"; adb shell input tap $(cat "$RUNNER_TEMP/tap") || true; sleep 3
+  adb exec-out screencap -p > android/sortie/notif2.png || true
+  adb shell cmd statusbar collapse; sleep 1
   adb shell input keyevent 26  # écran éteint : le suivi continue
   sleep 70
   adb shell dumpsys activity services fr.acti.bot | grep -q 'isForeground=true'

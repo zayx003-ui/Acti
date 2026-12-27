@@ -12,6 +12,8 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.view.View;
+import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -88,13 +90,33 @@ public class Suivi extends Service {
         super.onDestroy();
     }
 
-    /** `court` se voit toujours, `texte` quand on déplie. */
     private Notification fixe(String titre, String court, String texte) {
+        return fixe(titre, court, texte, null);
+    }
+
+    /** `court` se voit toujours. Quand on déplie : une ligne par crypto (`lignes`), avec son logo, ou `texte`. */
+    private Notification fixe(String titre, String court, String texte, java.util.List<String[]> lignes) {
         PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent arret = PendingIntent.getForegroundService(this, 1, new Intent(this, Suivi.class).setAction("arret"), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, "suivi").setSmallIcon(R.drawable.notif).setContentTitle(titre).setContentText(court)
-                .setStyle(new Notification.BigTextStyle().bigText(texte)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(ouvrir)
+                .setStyle(new Notification.BigTextStyle().bigText(texte)).setOngoing(true).setGroup("suivi").setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(ouvrir)
                 .addAction(new Notification.Action.Builder(null, "Arrêter le suivi", arret).build());
+        if (lignes != null && !lignes.isEmpty()) {
+            RemoteViews grand = new RemoteViews(getPackageName(), R.layout.notif_grand);
+            grand.setTextViewText(R.id.titre, titre);
+            for (String[] l : lignes) {
+                RemoteViews v = new RemoteViews(getPackageName(), R.layout.notif_ligne);
+                int logo = Nouvelles.logo(this, l[0]);
+                if (logo != 0) v.setImageViewResource(R.id.logo, logo);
+                else v.setViewVisibility(R.id.logo, View.INVISIBLE);
+                v.setTextViewText(R.id.nom, l[1]);
+                v.setTextViewText(R.id.ordres, l[2]);
+                if (l[3].isEmpty() || lignes.size() > 3) v.setViewVisibility(R.id.temps, View.GONE);  // la place est comptée
+                else v.setTextViewText(R.id.temps, l[3]);
+                grand.addView(R.id.lignes, v);
+            }
+            b.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomBigContentView(grand);
+        }
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();
     }
@@ -142,6 +164,7 @@ public class Suivi extends Service {
                     attente = 0;
                 }
                 String texte, court, titre = "Suivi en direct";
+                java.util.ArrayList<String[]> lignes = new java.util.ArrayList<>();
                 if (guet == null || guet.length() == 0) {
                     texte = court = "La grille n'a pas d'ordre en attente.";
                     if (eveil.isHeld()) eveil.release();
@@ -183,7 +206,12 @@ public class Suivi extends Service {
                         euros += g.optDouble("e", 0);
                         complet &= g.has("q");
                         String ou = g.has("d") ? pour(100 * (milieu / g.getDouble("d") - 1)) : "";
-                        resume.append(i == 0 ? "" : ", ").append(nom).append(" ").append(ou.isEmpty() ? prix(milieu) : ou);
+                        resume.append(i == 0 ? "" : "  ").append(Guet.pastille(k)).append(" ").append(k).append(" ").append(ou.isEmpty() ? prix(milieu) : ou);
+                        double haut = dv < 99 ? milieu * (1 + dv / 100) : g.optDouble("h", 0), bas = da < 99 ? milieu * (1 - da / 100) : g.optDouble("b", 0);
+                        double h = Guet.heures(.5, milieu, bas, haut, g.optDouble("s", 0));
+                        String ordresTxt = (dv < 99 ? "💰 vend à +" + nombre(dv, 1) + " %" : "💰 tout est vendu") + (da < 99 ? "   🛒 achète à −" + nombre(da, 1) + " %" : "");
+                        String temps = h < 0 ? "" : "⏱️ 1 chance sur 2 d'ici " + Guet.duree(h);
+                        lignes.add(new String[]{k, nom + "  " + prix(milieu) + (ou.isEmpty() ? "" : "  (" + ou + ")"), ordresTxt, temps});
                         phrase.append(i == 0 ? "" : "\n").append(nom).append(" ").append(ou.isEmpty() ? "" : ou + ", ").append(prix(milieu)).append(" : ").append(dv < 99 ? "vend à +" + nombre(dv, 1) + " %" : "tout est vendu")
                                 .append(da < 99 ? ", achète à −" + nombre(da, 1) + " %" : "");
                     }
@@ -196,12 +224,17 @@ public class Suivi extends Service {
                     }
                     texte = phrase.toString();
                     court = resume.toString();
-                    if (complet) titre = "Ta grille : " + pour(Guet.gain(euros, tenu, w.optDouble("frais", 0), w.getDouble("somme")));
+                    if (complet) {
+                        double gain = Guet.gain(euros, tenu, w.optDouble("frais", 0), w.getDouble("somme"));
+                        titre = (gain < -0.05 ? "📉" : gain > 0.05 ? "📈" : "⚖️") + " Ta grille : " + pour(gain);
+                    }
                     pause = attente > 0 ? 15_000 : Guet.pause(proche);
                 }
                 rates = 0;
-                if (!(titre + texte).equals(affiche)) nm.notify(FIXE, fixe(titre, court, texte));
-                affiche = titre + texte;
+                StringBuilder tout = new StringBuilder(titre + texte);
+                for (String[] l : lignes) tout.append(l[1]).append(l[2]).append(l[3]);
+                if (!tout.toString().equals(affiche)) nm.notify(FIXE, fixe(titre, court, texte, lignes));
+                affiche = tout.toString();
             } catch (Exception e) {
                 pause = Math.min(300_000L, 30_000L << Math.min(4, rates++));
                 if (rates == 3) nm.notify(FIXE, fixe("Suivi en direct", "Pas de connexion. Je réessaie.", "Pas de connexion. Je réessaie."));
@@ -220,7 +253,7 @@ public class Suivi extends Service {
         String texte = (limite ? "Limite de perte atteinte." : vente ? "Une part se vend." : "Une part s'achète.") + (verifie ? " Je vérifie avec le bot, encore une à trois minutes." : " Le bot confirmera à son prochain passage.");
         boolean nuit = Guet.silence(silence, Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
         nm.notify("touche", TOUCHE + k.hashCode() % 1000, new Notification.Builder(this, limite ? "s2_urgent" : nuit ? "s2_muet" : "s2_alerte").setSmallIcon(R.drawable.notif)
-                .setContentTitle(nom + (vente ? " est monté à " : " est descendu à ") + prix(p)).setContentText(texte).setStyle(new Notification.BigTextStyle().bigText(texte))
+                .setContentTitle((limite ? "🚨 " : vente ? "💰 " : "🛒 ") + nom + (vente ? " est monté à " : " est descendu à ") + prix(p)).setLargeIcon(Nouvelles.image(this, k)).setGroup("crypto-" + k).setContentText(texte).setStyle(new Notification.BigTextStyle().bigText(texte))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(ouvrir).setAutoCancel(true).build());
     }
 
@@ -241,7 +274,7 @@ public class Suivi extends Service {
                 touches.remove(id);
                 nm.cancel("touche", n);
             } else if (System.currentTimeMillis() - d.getLong("t") < 10 * 60_000L) {
-                nm.notify("touche", n, new Notification.Builder(this, "s2_muet").setSmallIcon(R.drawable.notif).setContentTitle(d.getString("nom") + " : pas encore")
+                nm.notify("touche", n, new Notification.Builder(this, "s2_muet").setSmallIcon(R.drawable.notif).setContentTitle("⏳ " + d.getString("nom") + " : pas encore").setLargeIcon(Nouvelles.image(this, d.getString("k"))).setGroup("crypto-" + d.getString("k"))
                         .setContentText(passe ? "Le prix de Revolut X n'y est pas tout à fait. L'ordre attend toujours." : "Le bot n'a pas répondu. L'ordre est toujours chez Revolut X.")
                         .setContentIntent(ouvrir).setAutoCancel(true).build());
             }
