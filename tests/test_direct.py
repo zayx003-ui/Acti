@@ -453,6 +453,8 @@ class Direct(Base):
         self.assertEqual((g["k"], g["n"], len(g["o"])), ("BTC", "Bitcoin", 18))
         self.assertTrue(all(x > p if s == "v" else x < p for s, x in g["o"]))
         self.assertEqual(sorted(x for _, x in g["o"]), sorted(float(o["price"]) for o in self.actifs()))
+        self.assertAlmostEqual(g["d"] / p, 1, delta=.002)
+        self.assertAlmostEqual(g["e"] + g["q"] * p * (1 - self.g.taker / 100) + self.g.e["cases"]["ETH"]["cash"], self.g.valeur(), places=6)
 
     # ---------------------------------------------------------------- commencer sans attendre le vote
     def elan(self, btc=40, eth=10):

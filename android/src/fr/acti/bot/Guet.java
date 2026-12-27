@@ -20,6 +20,11 @@ final class Guet {
         return distance < 0.4 ? 15_000 : distance < 1 ? 30_000 : 60_000;
     }
 
+    /** Gain ou perte de toute la grille, en % de la somme de départ, au prix du moment. `tenu` : valeur des cryptos encore tenues. */
+    static double gain(double euros, double tenu, double frais, double somme) {
+        return somme > 0 ? 100 * ((euros + tenu * (1 - frais / 100)) / somme - 1) : 0;
+    }
+
     static boolean silence(boolean demande, int heure) {
         return demande && (heure >= 22 || heure < 8);
     }

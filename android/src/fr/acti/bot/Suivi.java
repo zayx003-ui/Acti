@@ -59,7 +59,7 @@ public class Suivi extends Service {
     @Override
     public int onStartCommand(Intent i, int drapeaux, int id) {
         new Nouvelles(this).canaux(getSystemService(NotificationManager.class));
-        Notification n = fixe("Je regarde les prix…");
+        Notification n = fixe("Suivi en direct", "Je regarde les prix…", "Je regarde les prix…");
         if (Build.VERSION.SDK_INT >= 34) startForeground(FIXE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(FIXE, n);
         if (i != null && "arret".equals(i.getAction())) getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("direct", false).apply();
@@ -88,10 +88,11 @@ public class Suivi extends Service {
         super.onDestroy();
     }
 
-    private Notification fixe(String texte) {
+    /** `court` se voit toujours, `texte` quand on déplie. */
+    private Notification fixe(String titre, String court, String texte) {
         PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent arret = PendingIntent.getForegroundService(this, 1, new Intent(this, Suivi.class).setAction("arret"), PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = new Notification.Builder(this, "suivi").setSmallIcon(R.drawable.notif).setContentTitle("Suivi en direct").setContentText(texte)
+        Notification.Builder b = new Notification.Builder(this, "suivi").setSmallIcon(R.drawable.notif).setContentTitle(titre).setContentText(court)
                 .setStyle(new Notification.BigTextStyle().bigText(texte)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(ouvrir)
                 .addAction(new Notification.Action.Builder(null, "Arrêter le suivi", arret).build());
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
@@ -107,6 +108,11 @@ public class Suivi extends Service {
 
     private static String prix(double x) {
         return nombre(x, x >= 1000 ? 0 : x >= 1 ? 2 : 5) + " €";
+    }
+
+    /** +1,2 % ou −0,4 %. */
+    private static String pour(double x) {
+        return (Math.abs(x) < 0.05 ? "" : x < 0 ? "−" : "+") + nombre(Math.abs(x), 1) + " %";
     }
 
     private void boucle() {
@@ -135,40 +141,50 @@ public class Suivi extends Service {
                     pref.edit().putString("touches", touches.toString()).apply();
                     attente = 0;
                 }
-                String texte;
+                String texte, court, titre = "Suivi en direct";
                 if (guet == null || guet.length() == 0) {
-                    texte = "La grille n'a pas d'ordre en attente.";
+                    texte = court = "La grille n'a pas d'ordre en attente.";
                     if (eveil.isHeld()) eveil.release();
                     pause = attente > 0 ? 15_000 : 300_000;
                 } else {
                     eveil.acquire(10 * 60_000L);
-                    StringBuilder noms = new StringBuilder(), phrase = new StringBuilder();
+                    StringBuilder noms = new StringBuilder(), phrase = new StringBuilder(), resume = new StringBuilder();
                     for (int i = 0; i < guet.length(); i++) noms.append(i == 0 ? "" : ",").append(Guet.kraken(guet.getJSONObject(i).getString("k"))).append("EUR");
                     JSONObject r = new JSONObject(new String(Nouvelles.telecharger("https://api.kraken.com/0/public/Ticker?pair=" + noms), "UTF-8")).getJSONObject("result");
-                    double proche = 99;
+                    double proche = 99, tenu = 0, euros = w.optDouble("reste", 0);
+                    boolean complet = w.has("somme");
                     boolean nouveau = false;
                     for (int i = 0; i < guet.length(); i++) {
                         JSONObject g = guet.getJSONObject(i);
                         String k = g.getString("k"), nom = g.optString("n", k), x = Guet.kraken(k);
                         JSONObject t = r.optJSONObject("X" + x + "ZEUR") != null ? r.getJSONObject("X" + x + "ZEUR") : r.optJSONObject(x + "EUR");
-                        if (t == null) continue;
+                        if (t == null) {
+                            complet = false;
+                            continue;
+                        }
                         double bid = t.getJSONArray("b").getDouble(0), ask = t.getJSONArray("a").getDouble(0), milieu = (bid + ask) / 2, dv = 99, da = 99;
                         JSONArray ordres = g.getJSONArray("o");
                         for (int j = 0; j < ordres.length(); j++) {
-                            boolean vente = "v".equals(ordres.getJSONArray(j).getString(0));
+                            String sens = ordres.getJSONArray(j).getString(0);
+                            boolean vente = "v".equals(sens), limite = "s".equals(sens);  // s : limite de perte, sous laquelle le bot doit tout vendre
                             double p = ordres.getJSONArray(j).getDouble(1);
                             if (vente) dv = Math.min(dv, Guet.distance(true, p, milieu));
-                            else da = Math.min(da, Guet.distance(false, p, milieu));
-                            String id = k + (vente ? "v" : "a") + p;
+                            else if (!limite) da = Math.min(da, Guet.distance(false, p, milieu));
+                            String id = k + sens + p;
                             JSONObject d = touches.optJSONObject(id);
                             int deja = d == null ? 0 : d.optInt("n");
                             if (d != null && now - d.optLong("t") < 30 * 60_000L || !Guet.touche(vente, p, bid, ask, deja)) continue;
                             touches.put(id, new JSONObject().put("t", now).put("n", deja + 1).put("nom", nom).put("k", k).put("vente", vente).put("p", p));
-                            prevenir(nm, w.optBoolean("silence"), k, nom, vente, p, pref.getString("jeton", null) != null);
+                            prevenir(nm, w.optBoolean("silence") && !limite, k, nom, vente, limite, p, pref.getString("jeton", null) != null);
                             nouveau = true;
                         }
                         proche = Math.min(proche, Math.min(dv, da));
-                        phrase.append(i == 0 ? "" : "\n").append(nom).append(" ").append(prix(milieu)).append(" : ").append(dv < 99 ? "vend à +" + nombre(dv, 1) + " %" : "tout est vendu")
+                        tenu += g.optDouble("q", 0) * bid;
+                        euros += g.optDouble("e", 0);
+                        complet &= g.has("q");
+                        String ou = g.has("d") ? pour(100 * (milieu / g.getDouble("d") - 1)) : "";
+                        resume.append(i == 0 ? "" : ", ").append(nom).append(" ").append(ou.isEmpty() ? prix(milieu) : ou);
+                        phrase.append(i == 0 ? "" : "\n").append(nom).append(" ").append(ou.isEmpty() ? "" : ou + ", ").append(prix(milieu)).append(" : ").append(dv < 99 ? "vend à +" + nombre(dv, 1) + " %" : "tout est vendu")
                                 .append(da < 99 ? ", achète à −" + nombre(da, 1) + " %" : "");
                     }
                     if (nouveau) {
@@ -179,14 +195,16 @@ public class Suivi extends Service {
                         }
                     }
                     texte = phrase.toString();
+                    court = resume.toString();
+                    if (complet) titre = "Ta grille : " + pour(Guet.gain(euros, tenu, w.optDouble("frais", 0), w.getDouble("somme")));
                     pause = attente > 0 ? 15_000 : Guet.pause(proche);
                 }
                 rates = 0;
-                if (!texte.equals(affiche)) nm.notify(FIXE, fixe(texte));
-                affiche = texte;
+                if (!(titre + texte).equals(affiche)) nm.notify(FIXE, fixe(titre, court, texte));
+                affiche = titre + texte;
             } catch (Exception e) {
                 pause = Math.min(300_000L, 30_000L << Math.min(4, rates++));
-                if (rates == 3) nm.notify(FIXE, fixe("Pas de connexion. Je réessaie."));
+                if (rates == 3) nm.notify(FIXE, fixe("Suivi en direct", "Pas de connexion. Je réessaie.", "Pas de connexion. Je réessaie."));
                 if (rates >= 3) affiche = "";
             }
             try {
@@ -197,11 +215,11 @@ public class Suivi extends Service {
         }
     }
 
-    private void prevenir(NotificationManager nm, boolean silence, String k, String nom, boolean vente, double p, boolean verifie) {
+    private void prevenir(NotificationManager nm, boolean silence, String k, String nom, boolean vente, boolean limite, double p, boolean verifie) {
         PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
-        String texte = (vente ? "Une part se vend." : "Une part s'achète.") + (verifie ? " Je vérifie avec le bot, encore une à trois minutes." : " Le bot confirmera à son prochain passage.");
+        String texte = (limite ? "Limite de perte atteinte." : vente ? "Une part se vend." : "Une part s'achète.") + (verifie ? " Je vérifie avec le bot, encore une à trois minutes." : " Le bot confirmera à son prochain passage.");
         boolean nuit = Guet.silence(silence, Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
-        nm.notify("touche", TOUCHE + k.hashCode() % 1000, new Notification.Builder(this, nuit ? "s2_muet" : "s2_alerte").setSmallIcon(R.drawable.notif)
+        nm.notify("touche", TOUCHE + k.hashCode() % 1000, new Notification.Builder(this, limite ? "s2_urgent" : nuit ? "s2_muet" : "s2_alerte").setSmallIcon(R.drawable.notif)
                 .setContentTitle(nom + (vente ? " est monté à " : " est descendu à ") + prix(p)).setContentText(texte).setStyle(new Notification.BigTextStyle().bigText(texte))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(ouvrir).setAutoCancel(true).build());
     }

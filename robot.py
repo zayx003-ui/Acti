@@ -44,7 +44,7 @@ UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "AL
                         "SPX", "ETC", "TRUMP", "MAGIC"]  # les 4 dernières le 27/12/2026 : sur 23 restantes, les seules avec un écart et des échanges corrects
 TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
-APK = 6  # version de l'appli Android attendue par la page (voir Principale.VERSION)
+APK = 7  # version de l'appli Android attendue par la page (voir Principale.VERSION)
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
@@ -877,6 +877,8 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     tient = [k for k in g.occupee()] + [x["paire"].split("-")[0] for x in r._restes()]
     petit = {"solde": (r.e["solde"] or {}).get("total"), "reel": True, "actif": g.e["actif"], "valeur": g.valeur() if g.e["actif"] or g.e["trades"] or tient else 0, "jour": r._du_jour(g, int(jour0.timestamp() * 1000)),
              "pos": " ".join(dict.fromkeys(tient)) or None, "silence": bool(r.e.get("silence")), "guet": g.guet()}
+    if len(petit["guet"]) == sum(c["etat"] != "repos" for c in g.e["cases"].values()):  # sinon une crypto change d'état : pas de pourcentage plutôt qu'un faux
+        petit.update(somme=g.e["somme"], reste=sum(c["cash"] for c in g.e["cases"].values() if c["etat"] == "repos"), frais=g.taker)
     iw = os.urandom(12)
     widget = b64(iw + AESGCM(base64.b64decode(n["cle"])).encrypt(iw, json.dumps(petit).encode(), None))
     (site / "notif.json").write_text(json.dumps({"t": r.now(), "w": widget, "d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(

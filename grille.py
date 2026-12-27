@@ -494,12 +494,12 @@ class Grille:
                 "rythmes": {r: {**RYTHMES[r], "pas": 100 * RYTHMES[r]["pas"], "n": etages(r), "mini": self.minis(infos, r)} for r in AU_CHOIX} if self.vote else {}}
 
     def guet(self):
-        """Prix des ordres qui attendent, pour le suivi en direct sur le téléphone. [["v" ou "a", prix], …] par crypto."""
+        """Pour le suivi en direct sur le téléphone : les ordres qui attendent, [["v" ou "a", prix], …], le prix de départ (d), ce qu'on tient (q) et les euros restants (e)."""
         r = []
         for k, c in self.e["cases"].items():
             o = [["v" if x["ordre"]["sens"] == "sell" else "a", float(x["ordre"]["prix"])] for x in c["et"] if x["ordre"] and x["ordre"]["id"]]
             if c["etat"] == "marche" and o:
-                r.append({"k": k, "n": NOMS[k], "o": o})
+                r.append({"k": k, "n": NOMS[k], "o": o, "d": c["niv"][self.n], "q": sum(x["q"] for x in c["et"]), "e": c["cash"]})
         return r
 
     def minis(self, infos, rythme):
