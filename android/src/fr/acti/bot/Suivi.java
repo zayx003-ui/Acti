@@ -1,0 +1,232 @@
+package fr.acti.bot;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.NumberFormat;
+import java.util.Calendar;
+import java.util.Locale;
+
+/**
+ * Suivi en direct, si la personne l'a demandé. Regarde le prix chez Kraken (public, sans compte), et le compare aux ordres que la grille a laissés
+ * chez Revolut X. Dès qu'un ordre est touché : une notification tout de suite, puis un passage du bot, qui confirme avec le vrai résultat.
+ * Il ne connaît aucune clé Revolut X : il ne peut ni acheter, ni vendre.
+ */
+public class Suivi extends Service {
+    static final int FIXE = 7001, TOUCHE = 7100;
+    private static volatile boolean marche;
+    private volatile Thread fil;
+    private PowerManager.WakeLock eveil;
+
+    static boolean voulu(Context c) {
+        return c.getSharedPreferences("acti", MODE_PRIVATE).getBoolean("direct", false);
+    }
+
+    /** Ne fait rien si le suivi n'est pas demandé ou s'il tourne déjà. Android peut refuser quand l'appli est fermée : on réessaiera. */
+    static void demarrer(Context c) {
+        if (!voulu(c) || marche) return;
+        try {
+            c.startForegroundService(new Intent(c, Suivi.class));
+        } catch (RuntimeException e) { /* prochain essai dans 15 minutes, ou à l'ouverture de l'appli */ }
+    }
+
+    /** Au démarrage du téléphone et après une mise à jour de l'appli. */
+    public static class Allumage extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            demarrer(c);
+        }
+    }
+
+    @Override
+    public IBinder onBind(Intent i) {
+        return null;
+    }
+
+    @Override
+    public int onStartCommand(Intent i, int drapeaux, int id) {
+        new Nouvelles(this).canaux(getSystemService(NotificationManager.class));
+        Notification n = fixe("Je regarde les prix…");
+        if (Build.VERSION.SDK_INT >= 34) startForeground(FIXE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(FIXE, n);
+        if (i != null && "arret".equals(i.getAction())) getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("direct", false).apply();
+        if (!voulu(this)) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (fil == null) {
+            marche = true;
+            eveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "acti:suivi");
+            eveil.setReferenceCounted(false);
+            fil = new Thread(this::boucle);
+            fil.start();
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        marche = false;
+        Thread f = fil;
+        fil = null;
+        if (f != null) f.interrupt();
+        if (eveil != null && eveil.isHeld()) eveil.release();
+        super.onDestroy();
+    }
+
+    private Notification fixe(String texte) {
+        PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent arret = PendingIntent.getForegroundService(this, 1, new Intent(this, Suivi.class).setAction("arret"), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = new Notification.Builder(this, "suivi").setSmallIcon(R.drawable.notif).setContentTitle("Suivi en direct").setContentText(texte)
+                .setStyle(new Notification.BigTextStyle().bigText(texte)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(ouvrir)
+                .addAction(new Notification.Action.Builder(null, "Arrêter le suivi", arret).build());
+        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return b.build();
+    }
+
+    private static String nombre(double x, int chiffres) {
+        NumberFormat f = NumberFormat.getInstance(Locale.FRANCE);
+        f.setMaximumFractionDigits(chiffres);
+        f.setMinimumFractionDigits(chiffres);
+        return f.format(x);
+    }
+
+    private static String prix(double x) {
+        return nombre(x, x >= 1000 ? 0 : x >= 1 ? 2 : 5) + " €";
+    }
+
+    private void boucle() {
+        Nouvelles nouvelles = new Nouvelles(this);
+        SharedPreferences pref = getSharedPreferences("acti", MODE_PRIVATE);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        long lu = 0, attente = 0, avant = 0;  // dernière lecture du bot ; heure du réveil demandé ; passage connu à ce moment-là
+        int rates = 0;
+        String affiche = "";
+        while (marche && Thread.currentThread() == fil) {
+            long pause = 60_000, now = System.currentTimeMillis();
+            try {
+                if (now - lu >= (attente > 0 ? 15_000 : 300_000)) {
+                    lu = now;
+                    try {
+                        nouvelles.verifier();
+                    } catch (Exception e) { /* pas de réseau : la suite le dira aussi */ }
+                }
+                String brut = pref.getString("widget", null);
+                JSONObject w = brut == null ? new JSONObject() : new JSONObject(brut);
+                JSONArray guet = w.optJSONArray("guet");
+                long passage = pref.getLong("widget_t", 0);
+                JSONObject touches = new JSONObject(pref.getString("touches", "{}"));
+                if (attente > 0 && (passage > avant || now - attente > 8 * 60_000L)) {
+                    conclure(nm, touches, guet, passage > avant);
+                    pref.edit().putString("touches", touches.toString()).apply();
+                    attente = 0;
+                }
+                String texte;
+                if (guet == null || guet.length() == 0) {
+                    texte = "La grille n'a pas d'ordre en attente.";
+                    if (eveil.isHeld()) eveil.release();
+                    pause = attente > 0 ? 15_000 : 300_000;
+                } else {
+                    eveil.acquire(10 * 60_000L);
+                    StringBuilder noms = new StringBuilder(), phrase = new StringBuilder();
+                    for (int i = 0; i < guet.length(); i++) noms.append(i == 0 ? "" : ",").append(Guet.kraken(guet.getJSONObject(i).getString("k"))).append("EUR");
+                    JSONObject r = new JSONObject(new String(Nouvelles.telecharger("https://api.kraken.com/0/public/Ticker?pair=" + noms), "UTF-8")).getJSONObject("result");
+                    double proche = 99;
+                    boolean nouveau = false;
+                    for (int i = 0; i < guet.length(); i++) {
+                        JSONObject g = guet.getJSONObject(i);
+                        String k = g.getString("k"), nom = g.optString("n", k), x = Guet.kraken(k);
+                        JSONObject t = r.optJSONObject("X" + x + "ZEUR") != null ? r.getJSONObject("X" + x + "ZEUR") : r.optJSONObject(x + "EUR");
+                        if (t == null) continue;
+                        double bid = t.getJSONArray("b").getDouble(0), ask = t.getJSONArray("a").getDouble(0), milieu = (bid + ask) / 2, dv = 99, da = 99;
+                        JSONArray ordres = g.getJSONArray("o");
+                        for (int j = 0; j < ordres.length(); j++) {
+                            boolean vente = "v".equals(ordres.getJSONArray(j).getString(0));
+                            double p = ordres.getJSONArray(j).getDouble(1);
+                            if (vente) dv = Math.min(dv, Guet.distance(true, p, milieu));
+                            else da = Math.min(da, Guet.distance(false, p, milieu));
+                            String id = k + (vente ? "v" : "a") + p;
+                            JSONObject d = touches.optJSONObject(id);
+                            int deja = d == null ? 0 : d.optInt("n");
+                            if (d != null && now - d.optLong("t") < 30 * 60_000L || !Guet.touche(vente, p, bid, ask, deja)) continue;
+                            touches.put(id, new JSONObject().put("t", now).put("n", deja + 1).put("nom", nom).put("k", k).put("vente", vente).put("p", p));
+                            prevenir(nm, w.optBoolean("silence"), k, nom, vente, p, pref.getString("jeton", null) != null);
+                            nouveau = true;
+                        }
+                        proche = Math.min(proche, Math.min(dv, da));
+                        phrase.append(i == 0 ? "" : "\n").append(nom).append(" ").append(prix(milieu)).append(" : ").append(dv < 99 ? "vend à +" + nombre(dv, 1) + " %" : "tout est vendu")
+                                .append(da < 99 ? ", achète à −" + nombre(da, 1) + " %" : "");
+                    }
+                    if (nouveau) {
+                        pref.edit().putString("touches", touches.toString()).apply();
+                        if (attente == 0 && nouvelles.lancer()) {
+                            attente = now;
+                            avant = passage;
+                        }
+                    }
+                    texte = phrase.toString();
+                    pause = attente > 0 ? 15_000 : Guet.pause(proche);
+                }
+                rates = 0;
+                if (!texte.equals(affiche)) nm.notify(FIXE, fixe(texte));
+                affiche = texte;
+            } catch (Exception e) {
+                pause = Math.min(300_000L, 30_000L << Math.min(4, rates++));
+                if (rates == 3) nm.notify(FIXE, fixe("Pas de connexion. Je réessaie."));
+                if (rates >= 3) affiche = "";
+            }
+            try {
+                Thread.sleep(pause);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    private void prevenir(NotificationManager nm, boolean silence, String k, String nom, boolean vente, double p, boolean verifie) {
+        PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
+        String texte = (vente ? "Une part se vend." : "Une part s'achète.") + (verifie ? " Je vérifie avec le bot, encore une à trois minutes." : " Le bot confirmera à son prochain passage.");
+        boolean nuit = Guet.silence(silence, Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
+        nm.notify("touche", TOUCHE + k.hashCode() % 1000, new Notification.Builder(this, nuit ? "s2_muet" : "s2_alerte").setSmallIcon(R.drawable.notif)
+                .setContentTitle(nom + (vente ? " est monté à " : " est descendu à ") + prix(p)).setContentText(texte).setStyle(new Notification.BigTextStyle().bigText(texte))
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(ouvrir).setAutoCancel(true).build());
+    }
+
+    /** Le bot est passé : ses propres notifications sont affichées. On retire les nôtres, sauf si l'ordre attend encore. */
+    private void conclure(NotificationManager nm, JSONObject touches, JSONArray guet, boolean passe) throws Exception {
+        java.util.HashSet<String> restent = new java.util.HashSet<>();
+        for (int i = 0; guet != null && i < guet.length(); i++) {
+            JSONArray o = guet.getJSONObject(i).getJSONArray("o");
+            for (int j = 0; j < o.length(); j++) restent.add(guet.getJSONObject(i).getString("k") + o.getJSONArray(j).getString(0) + o.getJSONArray(j).getDouble(1));
+        }
+        PendingIntent ouvrir = PendingIntent.getActivity(this, 0, new Intent(this, Principale.class), PendingIntent.FLAG_IMMUTABLE);
+        java.util.ArrayList<String> tous = new java.util.ArrayList<>();
+        for (java.util.Iterator<String> it = touches.keys(); it.hasNext(); ) tous.add(it.next());
+        for (String id : tous) {
+            JSONObject d = touches.getJSONObject(id);
+            int n = TOUCHE + d.getString("k").hashCode() % 1000;
+            if (!restent.contains(id)) {
+                touches.remove(id);
+                nm.cancel("touche", n);
+            } else if (System.currentTimeMillis() - d.getLong("t") < 10 * 60_000L) {
+                nm.notify("touche", n, new Notification.Builder(this, "s2_muet").setSmallIcon(R.drawable.notif).setContentTitle(d.getString("nom") + " : pas encore")
+                        .setContentText(passe ? "Le prix de Revolut X n'y est pas tout à fait. L'ordre attend toujours." : "Le bot n'a pas répondu. L'ordre est toujours chez Revolut X.")
+                        .setContentIntent(ouvrir).setAutoCancel(true).build());
+            }
+        }
+    }
+}

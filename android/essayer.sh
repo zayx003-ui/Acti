@@ -14,6 +14,43 @@ sleep 8
 adb logcat -d > /tmp/log.txt
 if grep -E "FATAL EXCEPTION|ANR in fr.acti" /tmp/log.txt; then exit 1; fi
 adb shell pidof fr.acti.bot > /dev/null
+# Suivi en direct : faux ordres (un déjà dépassé, un très loin), vrais prix de Kraken, aucun code GitHub.
+if adb root > /dev/null 2>&1; then
+  sleep 5; adb wait-for-device
+  adb shell am force-stop fr.acti.bot
+  cat > /tmp/acti.xml <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="direct" value="true" />
+    <long name="widget_t" value="1" />
+    <string name="widget">{&quot;silence&quot;:false,&quot;guet&quot;:[{&quot;k&quot;:&quot;BTC&quot;,&quot;n&quot;:&quot;Bitcoin&quot;,&quot;o&quot;:[[&quot;v&quot;,2],[&quot;a&quot;,1]]},{&quot;k&quot;:&quot;ETH&quot;,&quot;n&quot;:&quot;Ether&quot;,&quot;o&quot;:[[&quot;a&quot;,1]]}]}</string>
+</map>
+XML
+  adb push /tmp/acti.xml /data/data/fr.acti.bot/shared_prefs/acti.xml > /dev/null
+  qui=$(adb shell stat -c %u /data/data/fr.acti.bot | tr -d '\r')
+  adb shell chown "$qui:$qui" /data/data/fr.acti.bot/shared_prefs/acti.xml
+  adb shell restorecon /data/data/fr.acti.bot/shared_prefs/acti.xml
+  adb logcat -c
+  adb shell am start -W -n fr.acti.bot/.Principale > /dev/null
+  sleep 25
+  adb shell dumpsys activity services fr.acti.bot | grep -q 'isForeground=true'
+  adb shell dumpsys notification --noredact > /tmp/notifs.txt
+  grep -q 'Bitcoin est monté à 2,00' /tmp/notifs.txt
+  if grep -q 'Ether est' /tmp/notifs.txt; then echo "alerte de trop"; exit 1; fi
+  grep -o 'Bitcoin [0-9][^:]*: vend[^)]*' /tmp/notifs.txt | head -1
+  adb shell input keyevent 26  # écran éteint : le suivi continue
+  sleep 70
+  adb shell dumpsys activity services fr.acti.bot | grep -q 'isForeground=true'
+  adb exec-out screencap -p > android/sortie/suivi.png || true
+  adb shell am start-foreground-service -n fr.acti.bot/.Suivi -a arret > /dev/null
+  sleep 4
+  if adb shell dumpsys activity services fr.acti.bot | grep -q 'isForeground=true'; then echo "le suivi ne s'arrête pas"; exit 1; fi
+  adb logcat -d > /tmp/log2.txt
+  if grep -E "FATAL EXCEPTION|ANR in fr.acti" -A12 /tmp/log2.txt; then exit 1; fi
+  echo "::notice::Suivi en direct : alerte reçue, continue écran éteint, s'arrête sur demande"
+else
+  echo "::warning::Suivi en direct non essayé (émulateur sans accès complet)"
+fi
 n=$(adb shell dumpsys appwidget | grep -c 'fr.acti.bot/fr.acti.bot.Widget' || true)
 [ "$n" -ge 2 ]
 echo "::notice::Widgets reconnus par Android : $n"

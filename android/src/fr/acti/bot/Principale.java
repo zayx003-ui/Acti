@@ -18,6 +18,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
@@ -56,7 +57,7 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
-    static final int VERSION = 5;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
+    static final int VERSION = 6;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
     private ValueCallback<Uri[]> choixFichier;
     private String ecran = "";
@@ -149,6 +150,7 @@ public class Principale extends Activity {
         if (js.getPendingJob(1) == null)
             js.schedule(new JobInfo.Builder(1, new ComponentName(this, Veille.class))
                     .setPeriodic(15 * 60_000L).setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
+        Suivi.demarrer(this);
     }
 
     /** Adresse toujours neuve : le téléphone ne ressort jamais une vieille page gardée en mémoire. */
@@ -333,6 +335,29 @@ public class Principale extends Activity {
         @JavascriptInterface
         public void infos() {
             runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        }
+
+        /** Suivi en direct des ordres de la grille. Android demande une notification toujours visible, et le droit de tourner écran éteint. */
+        @JavascriptInterface
+        public void direct(boolean oui) {
+            runOnUiThread(() -> {
+                getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("direct", oui).apply();
+                if (!oui) {
+                    stopService(new Intent(Principale.this, Suivi.class));
+                    return;
+                }
+                Suivi.demarrer(Principale.this);
+                if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException e) { /* réglage absent : la page explique le chemin à la main */ }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean directEtat() {
+            return Suivi.voulu(Principale.this);
         }
 
         @JavascriptInterface
