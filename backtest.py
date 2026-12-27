@@ -10,7 +10,9 @@ import strategie as S
 SPREAD = 0.05  # % supposé : l'historique du spread n'existe pas dans l'API
 
 
-def simuler(donnees, cfg, capital=1000.0, debut=None, fin=None, arret_drawdown=True, series=None):
+def simuler(donnees, cfg, capital=1000.0, debut=None, fin=None, arret_drawdown=True, series=None, ecarts=None):
+    """`ecarts` = écart achat-vente réel par paire, en %. `cfg["attente"]` : achat par ordre d'attente au prix de clôture,
+    sans frais ni écart, servi seulement si le prix descend franchement dessous dans l'heure."""
     series = series or {p: S.analyser(b) for p, b in donnees.items()}
     index = {p: {t: i for i, t in enumerate(f["t"])} for p, f in series.items()}
     btc = next((p for p in series if p.startswith("BTC-")), None)
@@ -18,14 +20,15 @@ def simuler(donnees, cfg, capital=1000.0, debut=None, fin=None, arret_drawdown=T
     cash, pos, ordre, trades, courbe = capital, None, None, [], []
     haut, arret, dernier = capital, None, {}
     jour, val_jour, valeurs = None, capital, []
-    glisse = (SPREAD / 2 + cfg["slippage"]) / 100
-    frais = cfg["frais"] / 100
+    ecart = lambda p: (ecarts or {}).get(p, SPREAD)
+    glisse = lambda p: (ecart(p) / 2 + cfg["slippage"]) / 100
+    frais, attente = cfg["frais"] / 100, cfg.get("attente")
 
     def fermer(prix, t, motif):
         nonlocal cash, pos
-        px = prix * (1 - glisse)
+        px = prix * (1 - glisse(pos["paire"]))
         cash += pos["quantite"] * px * (1 - frais)
-        pnl = pos["quantite"] * (px * (1 - frais) - pos["entree_prix"] * (1 + frais))
+        pnl = pos["quantite"] * (px * (1 - frais) - pos["entree_prix"] * (1 + pos["fa"]))
         trades.append({**pos, "sortie": t, "sortie_prix": px, "pnl": pnl, "motif": motif})
         pos = None
 
@@ -37,14 +40,16 @@ def simuler(donnees, cfg, capital=1000.0, debut=None, fin=None, arret_drawdown=T
         # 1. achat décidé à la clôture précédente
         if ordre and ordre["t"] == t and t in index[ordre["paire"]]:
             p, d = ordre["paire"], ordre["d"]
-            px = series[p]["o"][index[p][t]] * (1 + glisse)
-            q = S.taille(cash, cash / (1 + frais), px, d["stop_rel"], d["cout_rel"], cfg)
+            k, fa = index[p][t], 0 if attente else frais
+            px = d["cloture"] if attente else series[p]["o"][k] * (1 + glisse(p))
+            servi = not attente or series[p]["l"][k] < px * 0.9995
+            q = S.taille(cash, cash / (1 + frais), px, d["stop_rel"], d["cout_rel"], cfg) if servi else 0
             if q:
-                cash -= q * px * (1 + frais)
+                cash -= q * px * (1 + fa)
                 stop = px * (1 - d["stop_rel"])
                 pos = {"paire": p, "strategie": d["strategie"], "score": d["score"], "entree": t, "entree_prix": px,
                        "quantite": q, "stop": stop, "stop_initial": stop, "objectif": px * (1 + d["objectif_rel"]),
-                       "cout_rel": d["cout_rel"], "plus_haut": px}
+                       "cout_rel": d["cout_rel"], "plus_haut": px, "fa": fa}
         ordre = None
         # 2. position ouverte : stop d'abord, puis objectif
         if pos and t in index[pos["paire"]]:
@@ -52,7 +57,7 @@ def simuler(donnees, cfg, capital=1000.0, debut=None, fin=None, arret_drawdown=T
             i = index[pos["paire"]][t]
             if f["l"][i] <= pos["stop"]:
                 fermer(min(f["o"][i], pos["stop"]), t + S.HEURE, "Stop suiveur" if pos["stop"] > pos["stop_initial"] else "Stop-loss")
-            elif f["h"][i] >= pos["objectif"]:
+            elif f["h"][i] >= pos["objectif"] and not (attente and t == pos["entree"]):
                 fermer(max(f["o"][i], pos["objectif"]), t + S.HEURE, "Objectif atteint")
             else:
                 motif = S.sortie_signal(f, i, pos, t + S.HEURE, cfg)
@@ -79,8 +84,9 @@ def simuler(donnees, cfg, capital=1000.0, debut=None, fin=None, arret_drawdown=T
         choix = []
         for p, f in series.items():
             if t in index[p]:
-                d = S.decider(f, index[p][t], cfg, SPREAD, tb)
+                d = S.decider(f, index[p][t], cfg, ecart(p), tb)
                 if d["decision"] == "BUY":
+                    d["cloture"] = f["c"][index[p][t]]
                     choix.append((d["score"], p, d))
         if choix:
             _, p, d = max(choix, key=lambda x: (x[0], x[1]))
@@ -124,6 +130,30 @@ def signaux(f, btc, cfg, heures=600):
     if pos:
         sortie.append({**{k: pos[k] for k in ("strategie", "entree", "entree_prix")}, "sortie": None, "sortie_prix": None, "motif": None, "pct": None})
     return sortie
+
+
+def suite(f, i, stop_rel, objectif_rel, cfg, ecart=SPREAD, attente=False):
+    """Ce qu'un achat décidé à la bougie i aurait donné : (résultat net en %, motif, durée en h), ou None si pas encore fini."""
+    if i + 1 >= len(f["t"]):
+        return None
+    g, frais, t0 = (ecart / 2 + cfg["slippage"]) / 100, cfg["frais"] / 100, f["t"][i + 1]
+    e, fa = f["o"][i + 1] * (1 + g), frais
+    if attente:  # ordre d'attente au prix de clôture : gratuit, mais servi seulement si le prix redescend dessous
+        e, fa = f["c"][i], 0
+        if f["l"][i + 1] >= e * 0.9995:
+            return None
+    stop, but = e * (1 - stop_rel), e * (1 + objectif_rel)
+    for k in range(i + 1, len(f["t"])):
+        if f["l"][k] <= stop:
+            prix, motif = min(f["o"][k], stop), "Stop-loss"
+        elif f["h"][k] >= but and not (attente and k == i + 1):  # la hausse a pu venir avant l'achat : on ne la compte pas
+            prix, motif = max(f["o"][k], but), "Objectif atteint"
+        elif f["t"][k] + S.HEURE - t0 >= cfg["duree_max"] * S.HEURE:
+            prix, motif = f["c"][k], "Durée maximale atteinte"
+        else:
+            continue
+        return 100 * (prix * (1 - g) * (1 - frais) / (e * (1 + fa)) - 1), motif, (f["t"][k] + S.HEURE - t0) / S.HEURE
+    return None
 
 
 def bilan(trades, courbe, capital):

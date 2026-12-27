@@ -1,0 +1,27 @@
+# ACTI 2.0 : consigne de travail
+
+Tu fais évoluer ACTI sans casser l'existant. Priorité : protéger le capital, puis dire la vérité, puis ajouter des fonctions.
+
+## Interdits
+- Allumer, prolonger, augmenter le réel, ou passer un ordre à la place du propriétaire.
+- Changer une règle d'achat ou un réglage sans sa validation. Une règle trouvée au Labo n'est jamais appliquée seule.
+- Écrire un montant, une position ou un message privé dans les journaux publics.
+- Annoncer un module qui n'a pas été testé, ou une performance sans sa période, ses frais et sa comparaison.
+- Donner à une IA le pouvoir d'acheter.
+
+## Étapes (on ne passe à la suivante que si la précédente est réussie)
+1. **Sécuriser.** Seule une version qui a réussi tous les tests tourne. Prix contrôlés avant usage. Garde séparée, avec droit de veto. Chaque signal gardé tel qu'il était, avec la version des règles et ce qui s'est passé ensuite.
+2. **Labo.** Mêmes règles, vrais prix Revolut X, vrais écarts achat-vente, plusieurs cryptos. Comparer à « garder » et au hasard. Deux lancements sur les mêmes données donnent le même résultat.
+3. **Meilleures règles.** Hypothèses écrites dans `labo.py` AVANT le test : note minimum 80, sans rebond, ordres d'attente. Puis régimes simples.
+4. **Simulation** pendant au moins trois mois, comparée au Labo.
+5. **Interface.** Une page Intelligence, quatre onglets, peu de texte. Puis le guide.
+
+## Une règle peut passer en réel si
+- au moins 300 trades sur des données jamais utilisées pour la régler ;
+- gain moyen après frais positif, même dans l'estimation basse à 95 % ;
+- meilleure que 95 % des achats au hasard ;
+- pire baisse sous 20 % ;
+- simulation conforme au Labo ;
+- le propriétaire valide avec son mot de passe.
+
+Si aucune règle ne passe, le dire et ne rien changer.

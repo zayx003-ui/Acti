@@ -6,6 +6,7 @@ backtest appellent exactement ce fichier.
 from bisect import bisect_right
 from decimal import ROUND_DOWN, Decimal
 
+VERSION = "1.0"  # à changer dès qu'une règle change : chaque décision enregistrée porte ce numéro
 HEURE = 3_600_000
 JOUR = 24 * HEURE
 
@@ -218,6 +219,7 @@ def decider(f, i, cfg, spread=0.05, btc=None):
     if strat:
         seuil = cfg["score_min"] - (SCORE_REBOND if strat == "rebond" else 0)
         tests = [
+            (strat in cfg.get("sans", ()), "Signal écarté par les règles"),
             (score < seuil, f"Score {score} sous le minimum ({seuil:g})"),
             (f["t1j"][i] == -1, "Contradiction : la tendance journalière est baissière"),
             (btc == -1, "Bitcoin est en tendance baissière"),
@@ -235,7 +237,7 @@ def decider(f, i, cfg, spread=0.05, btc=None):
         "decision": "WAIT" if not strat else ("BLOCKED" if blocages else "BUY"),
         "score": score, "strategie": strat, "pour": pour, "contre": contre, "blocages": blocages,
         "stop_rel": stop, "objectif_rel": objectif, "cout_rel": cout,
-        "indicateurs": {"rsi": r, "adx": f["adx"][i], "macd": hist, "rvol": rv, "atr_pct": atrp,
+        "indicateurs": {"rsi": r, "adx": f["adx"][i], "macd": hist, "rvol": rv, "atr_pct": atrp, "agite": a / f["atr_median"][i] if f["atr_median"][i] else None,
                         "ema20": f["ema20"][i], "ema50": f["ema50"][i], "ema200": f["ema200"][i],
                         "t4h": f["t4h"][i], "t1j": f["t1j"][i], "haut48": f["haut48"][i]},
     }

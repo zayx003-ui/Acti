@@ -1,0 +1,33 @@
+name: Tests
+# Chaque publication est testée ici. Le bot ne fait tourner que la dernière version qui a tout réussi.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: write
+concurrency:
+  group: tests
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet cryptography==50.0.1
+      - name: Tous les tests
+        run: python -m unittest discover tests
+      - name: Valider cette version, puis lancer le bot avec
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          blob=$(printf '%s' "$GITHUB_SHA" | git hash-object -w --stdin)
+          arbre=$(printf '100644 blob %s\tsha\n' "$blob" | git mktree)
+          commit=$(git -c user.name=acti -c user.email=acti@users.noreply.github.com commit-tree "$arbre" -m "Version validée")
+          git push --quiet --force origin "$commit:refs/heads/valide"
+          gh workflow run bot.yml -R "$GITHUB_REPOSITORY" --ref main -f action=passage
