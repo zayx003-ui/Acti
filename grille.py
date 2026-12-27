@@ -18,7 +18,9 @@ from revolutx import ErreurAPI
 
 CRYPTOS = ("BTC", "ETH")   # au départ
 # Les autres sont au choix : la grille, testée sur leur passé (`labo_grille.candidates`), a gagné au début et à la fin, avec une pire baisse sous 50 %.
-POSSIBLES = {"BTC": "Bitcoin", "ETH": "Ether"}
+# Celles que le propriétaire peut cocher. ADA, LINK, XLM et ALGO ont passé la règle de « labo_grille.candidates » (écrite avant le résultat).
+# BNB la passait aussi, mais son écart achat-vente dépasse presque toujours la limite de la Garde.
+POSSIBLES = {"BTC": "Bitcoin", "ETH": "Ether", "ADA": "Cardano", "LINK": "Chainlink", "XLM": "Stellar", "ALGO": "Algorand"}
 NOMS = {**POSSIBLES, "PEPE": "Pepe"}
 ZONE, PAS = 0.35, 0.04
 N = round(ZONE / PAS)      # étages au-dessus du départ, et autant en dessous
