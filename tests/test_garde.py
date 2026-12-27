@@ -74,24 +74,41 @@ class TestMemoire(Base):
         self.assertFalse([c for c in self.achats() if "BTC" in json.dumps(c)])
         self.assertTrue([m for m in self.r.e["memoire"] if m["p"] == "BTC-EUR" and "incomplets" in m["raisons"][0]])
 
-    def test_reel_attend_une_regle_prouvee(self):
+    def test_protection_retiree_une_fois_puis_au_choix(self):
+        """Demande du 27/12/2026 : plus d'attente d'une règle prouvée. La personne peut la remettre."""
         self.allumer()
         e = json.loads(json.dumps(self.r.e))
-        del e["reglages"]["preuve"]  # état d'avant : la protection se met toute seule
+        e["reglages"]["preuve"] = True  # état d'avant
+        del e["preuve_libre"]
         self.r = self.robot(e)
         self.r.lire_marche()
-        self.assertTrue(self.r.e["reel"]["actif"])  # rien n'est éteint
-        self.assertIn("pause", self.r.e["notif"]["liste"][-1]["titre"])
+        self.assertFalse(self.r.e["reglages"]["preuve"])
+        self.assertIn("reprennent", self.r.e["notif"]["liste"][-1]["titre"])
+        self.assertEqual(self.r.e["reglages"]["perte_totale"], e["reglages"]["perte_totale"])  # les autres sécurités ne bougent pas
+        n = len(self.r.e["notif"]["liste"])
+        self.r.commander({"id": "p", "t": self.x.now, "type": "preuve", "actif": True})
+        self.r = self.robot(self.r.e)
+        self.r.lire_marche()
+        self.assertEqual((self.r.e["reglages"]["preuve"], len(self.r.e["notif"]["liste"])), (True, n))  # remise par la personne : elle reste
         self.signal()
         self.assertEqual(self.achats(), [])
         self.assertIsNotNone(self.r.e["sim"]["position"])  # la simulation, elle, continue
-        self.r.commander({"id": "p", "t": self.x.now, "type": "preuve", "actif": False})
+        self.r.commander({"id": "p2", "t": self.x.now, "type": "preuve", "actif": False})
         self.x.now += 3 * H
         self.r.lire_prix()
         self.signal("ETH-EUR")
         self.assertEqual(len(self.achats()), 1)
-        n = len(self.r.e["notif"]["liste"])
-        self.assertEqual(len(self.robot(self.r.e).e["notif"]["liste"]), n)  # prévenu une seule fois
+
+    def test_retirer_la_protection_n_allume_pas_le_reel(self):
+        e = json.loads(json.dumps(self.r.e))
+        e["reglages"]["preuve"] = True
+        del e["preuve_libre"]
+        self.r = self.robot(e)
+        self.r.lire_marche()
+        self.signal()
+        self.assertFalse(self.r.e["reel"]["actif"])
+        self.assertEqual(self.achats(), [])
+        self.assertFalse([n for n in self.r.e["notif"]["liste"] if "reprennent" in n["titre"]])
 
     def test_protection_ne_bloque_pas_la_vente(self):
         self.allumer()

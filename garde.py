@@ -18,7 +18,7 @@ def interdits(e, reglages, trades, now, reel=False):
     r = []
     if not e["actif"]:
         r.append(e["raison"] or "Éteint")
-    if reel and reglages.get("preuve", True):  # posé le 27/12/2026 : aucune règle n'a réussi les contrôles du Labo
+    if reel and reglages.get("preuve"):  # choix de la personne : attendre qu'une règle réussisse les contrôles du Labo
         r.append(SANS_PREUVE)
     if e["position"] or e["intention"]:
         r.append("Une position est déjà ouverte")
@@ -61,4 +61,4 @@ def etat(e, reglages, trades, now, donnees_ok, donnees_total):
     return {"trades": [len(jour), reglages["trades_jour"]], "perte_jour": [100 * perdu / e["somme"], limite],
             "position": bool(e["position"]), "stop": bool((e["position"] or {}).get("protection")),
             "incident": e.get("incident") if e.get("incident") and now - e["incident"] < PAUSE_INCIDENT * HEURE else None,
-            "preuve": reglages.get("preuve", True), "donnees": [donnees_ok, donnees_total], "plafond": PLAFOND}
+            "preuve": bool(reglages.get("preuve")), "donnees": [donnees_ok, donnees_total], "plafond": PLAFOND}

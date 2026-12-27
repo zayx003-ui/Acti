@@ -7,8 +7,8 @@
   const dire = (t, ms = 5200) => { if (file.length > 3) return; file.push([t, ms]); if (!parle) suite(); };
   function suite() { const x = file.shift(); if (!x) { parle = false; return; } parle = true; if (!PEPITE.ouvert()) PEPITE.dire(...x); setTimeout(suite, x[1] + 500); }
 
-  const PAGES = { Argent: 'Le tour du propriétaire', Solde: 'Tes sous sont ici', Marché: 'Qui monte, qui baisse ?', Historique: 'Tous tes trades', Graphiques: 'Flèche = achat ou vente', Statistiques: 'Les chiffres parlent', Risque: 'Le plus important, chef', Jour: 'Le point du jour', Badges: 'Beau tableau de chasse', Jeux: 'On joue, chef ?', Modes: 'Action ou patience ?', Trader: 'À toi de jouer, chef !', Intelligence: 'Ici, on réfléchit avant d’acheter', Actus: 'Les nouvelles du jour', État: 'Petit contrôle technique', Réglages: 'On touche avec soin' };
-  const BLAGUES = ['Le Bitcoin fait du yoyo', 'Moi, je vaux de l’or', 'Je suis une valeur sûre', 'Stop-loss ? Stop, là !', 'Acheter haut ? Quel fada !', 'La patience, ça rapporte', 'Mon régime ? Des bougies', 'Peuchère, il hésite encore', 'Un creux ? Je goûte', 'Tranquille, on surveille', 'Je brille même en baisse'];
+  const PAGES = { Argent: 'Le tour du propriétaire', Solde: 'Tes sous sont ici', Marché: 'Qui monte, qui baisse ?', Historique: 'Tous tes trades', Graphiques: 'Flèche = achat ou vente', Statistiques: 'Les chiffres parlent', Risque: 'Le plus important, chef', Jour: 'Le point du jour', Badges: 'Beau tableau de chasse', Jeux: 'On joue, chef ?', Trader: 'À toi de jouer, chef !', Intelligence: 'Ici, on réfléchit avant d’acheter', Actus: 'Les nouvelles du jour', État: 'Petit contrôle technique', Réglages: 'On touche avec soin' };
+  const BLAGUES = ['Le Bitcoin fait du yoyo', 'Moi, je vaux de l’or', 'Je suis une valeur sûre', 'Stop-loss ? Stop, là !', 'Acheter haut ? Quel fada !', 'La patience, ça rapporte', 'Mon régime ? Des bougies', 'Peuchère, il hésite encore', 'Un creux ? Je goûte', 'Tranquille, on surveille', 'Je brille même en baisse', 'J’ai ma chambre, chef. Tu as vu ?', 'Je garde l’œil ouvert'];
   const HISTOIRE = ['Je suis né dans une mine de données.', 'Mon antenne ? Une vieille courbe du Bitcoin.', 'Avant, je triais des pièces. Très lentement.', 'Un jour, j’ai tout misé sur un caillou. Perdu.', 'Depuis, je ne sors jamais sans mon stop.', 'Et je t’ai trouvé, chef. Belle pioche !'];
   const PERTE = { 'Stop-loss': 'Vendu au stop : la perte est coupée.', 'Durée maximale': 'Vendu : trop longtemps sans bouger.' };
 
@@ -38,6 +38,7 @@
     const h = new Date().getHours(), m = habiller(S, mode), n = (+lire('visites') || 0) + 1, neuf = unJour('bonjour');
     if (!lire('debut')) ecrire('debut', Date.now());
     if (n > 1 && !lire('paquet')) { const t = setInterval(() => { if (AMIS.offrir()) clearInterval(t); }, 1200); }
+    if (n > 1 && !lire('chambre')) { ecrire('chambre', 1); setTimeout(() => { PEPITE.jouer('cadeau'); dire('Chef, j’ai ma chambre ! Viens voir dans Plus, Pépite.', 8000); }, 5000); } else if (h >= 1 && h < 5 && unJour('tard')) dire('Encore debout, chef ? Je surveille, dors tranquille.', 6000);
     { const d = new Date(), k = d.getMonth() + 1 + '-' + d.getDate(); if ((k === '1-1' || (k === '12-31' && h >= 20)) && unJour('feux')) setTimeout(() => { PEPITE.jouer('feux'); dire(k === '1-1' ? 'Bonne année, chef !' : 'Bientôt la nouvelle année !', 6000); }, 6000); }
     if (n === 1) { ecrire('visites', 1); dire('Moi, c’est Pépite !'); dire('Touche-moi pour parler'); return; }
     if (neuf) { ecrire('visites', n); dire(`${h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour'} chef !`, 3200); if (m != null) dire(m > 2 ? 'Le marché est en forme' : m < -2 ? 'Marché en baisse, prudence' : 'Marché calme aujourd’hui', 4200); const k = +lire('histoire') || 0; if (n % 3 === 0 && k < HISTOIRE.length) { ecrire('histoire', k + 1); dire(HISTOIRE[k], 6000); } }
@@ -65,7 +66,7 @@
   window.VIE = {
     trades, niveau, lire, ecrire, auPlus, unJour,
     bonjour, nouvelles, habiller, dire,
-    page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Actus: 'journal', État: 'telescope', Assistant: 'reverence', Intelligence: 'bouclier', Trader: 'jongle', Modes: 'magie' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
+    page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Actus: 'journal', État: 'telescope', Assistant: 'reverence', Intelligence: 'bouclier', Trader: 'jongle' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
     anniversaire: v => v === undefined ? lire('fete') || '' : ecrire('fete', v),
   };
   setInterval(() => { if (document.hidden || PEPITE.ouvert() || PEPITE.inactif() < 9e4 || !auPlus('blague', 18e5)) return; dire(tire(BLAGUES), 4500); }, 3e4);

@@ -76,6 +76,57 @@ class Base(unittest.TestCase):
         return [json.loads(c) for m, f, c in self.x.recus if m == "POST" and '"buy"' in c]
 
 
+class Passe(Base):
+    """Les bougies déjà lues sont gardées d'un passage à l'autre : mêmes décisions, beaucoup moins de questions à Revolut X."""
+
+    def compter(self, r):
+        n, vrai = [], r.client.bougies
+        r.client.bougies = lambda p, a, z, m=60: n.append((p, (z - a) // H)) or vrai(p, a, z, m)
+        return n
+
+    def test_memes_bougies_en_une_seule_question(self):
+        self.r.analyser()
+        garde = json.loads(json.dumps(self.r.passe))
+        self.assertEqual(set(garde), {"BTC-EUR", "ETH-EUR"})
+        self.x.now += 2 * H
+        libre, avec = self.robot(), self.robot()
+        avec.reprendre_passe(garde)
+        for r in (libre, avec):
+            r.lire_marche()
+        cible = self.x.now // H * H - H
+        n = self.compter(avec)
+        for p in avec.infos:
+            self.assertEqual(avec._bougies(p, cible), libre._bougies(p, cible))
+        self.assertEqual(sorted(h > 100 for _, h in n), [False, True])  # une seule crypto relue en entier, chacune son tour
+        for r in (libre, avec):
+            r.analyser()
+        self.assertEqual(libre.e["decisions"], avec.e["decisions"])
+
+    def test_bougies_gardees_fausses_ou_abimees(self):
+        self.r.analyser()
+        bon = json.loads(json.dumps(self.r.passe))
+        for abimer in (lambda l: l[-5].__setitem__(4, l[-5][4] * 1.5), lambda l: l[10].__setitem__(2, -1), lambda l: l.reverse(), lambda l: l[3].pop(), lambda l: l.__setitem__(0, None)):
+            faux = json.loads(json.dumps(bon))
+            for p in faux:
+                abimer(faux[p][1])
+            r = self.robot()
+            r.lire_marche()
+            r.reprendre_passe(faux)
+            cible = self.x.now // H * H - H
+            self.assertEqual(r._bougies("BTC-EUR", cible), bon["BTC-EUR"][1])
+        self.r.reprendre_passe(None)
+
+    def test_une_crypto_sans_echange_ne_bloque_pas_les_autres(self):
+        dodo = []
+        self.r.attendre = dodo.append
+        cible = self.x.now // H * H - H
+        self.r.e["courbes"] = {}
+        self.r._bougies = lambda p, c, v=self.r._bougies: v(p, c)[:-1] if p == "ETH-EUR" else v(p, c)
+        self.r._analyser_lot(["BTC-EUR"] * 3 + ["ETH-EUR"], cible, 10)
+        self.assertEqual(len(dodo), 1)
+        self.assertEqual(self.r.e["decisions"]["ETH-EUR"]["decision"], "BLOCKED")
+
+
 class Reel(Base):
     def test_eteint_par_defaut(self):
         d = self.signal()
