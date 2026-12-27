@@ -77,6 +77,9 @@ jobs:
           if git fetch --quiet --depth 1 origin labo 2> /dev/null; then git show FETCH_HEAD:labo.json > site/labo.json || rm -f site/labo.json; fi
       - name: Enregistrer l'état chiffré
         run: bash pousser_etat.sh travail/acti.enc
+      - name: Donner les nouveaux chiffres sans attendre la publication de la page
+        continue-on-error: true
+        run: bash pousser_etat.sh site/donnees.json direct donnees.json
       - name: Laisser GitHub publier son README d'abord
         if: github.event_name == 'push'
         env:

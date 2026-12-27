@@ -131,10 +131,15 @@ async function jeton(){const b=b2t(lireJeton());return ouvrir(await faireCle(sec
 /* Les réglages peuvent changer ailleurs (autre téléphone, autre page) : on garde seulement ce qui a été modifié ici. */
 const diff=(a,b)=>Object.fromEntries(Object.entries(a).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(b[k]??null)));
 function suivreReglages(){br=br&&base?{...structuredClone(S.reglages),...diff(br,base)}:structuredClone(S.reglages);base=structuredClone(S.reglages)}
-async function lire(){const j=await(await fetch('donnees.json?'+Date.now(),{cache:'no-store'})).json();if(j.probleme)throw Error(j.probleme);
+/* Quand on attend le bot, ses chiffres arrivent plus vite par GitHub que par la page publiée. `vite` : la dernière copie du téléphone, pour ouvrir sans attendre. */
+let jm=null;
+async function telecharger(vite){
+ if((attente||tour)&&lireJeton())try{jm??=await jeton();const r=await fetch(`https://api.github.com/repos/${DEPOT}/contents/donnees.json?ref=direct`,{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json',Authorization:'Bearer '+jm}});if(r.ok)return await r.json()}catch{}
+ return(await fetch('donnees.json?'+(vite?'vite':Date.now()),{cache:'no-store'})).json()}
+async function lire(vite){const j=await telecharger(vite);if(j.probleme)throw Error(j.probleme);
  const b=b2t(j.d),sl=b.slice(0,16);let k=cle;if(!k||sel.join()!=sl.join())k=await faireCle(secret,sl,j.tours);
  let x;try{x=await ouvrir(k,b,'acti')}catch{throw Error('Mot de passe incorrect.')}
- cle=k;sel=sl;const pareil=S&&S.now;S=JSON.parse(x);suivreReglages();try{window.Acti?.notif(S.notif)}catch{}
+ cle=k;sel=sl;const pareil=S&&S.now,lu=JSON.parse(x);if(S&&lu.now<S.now)return;S=lu;suivreReglages();try{window.Acti?.notif(S.notif)}catch{}
  if(tour&&S.commandes.some(c=>c.id==tour.id)){tour=null;avis('À jour.')}if(attente){const r=S.commandes.find(c=>c.id==attente.id);if(r){if(r.type=='regler'&&r.ok)br=structuredClone(S.reglages);attente=null;avis(r.texte);vue(1);fete();return}}sous();if(pareil!==S.now){vue();fete()}}
 
 /* --- commandes : chiffrées, puis confiées à GitHub --- */
@@ -180,7 +185,10 @@ window.IA={rapide:()=>!!lireCleIA(),prete:()=>!!lireCleIA()||!!lireJeton(),async
  const id=crypto.randomUUID(),url=`https://api.github.com/repos/${DEPOT}/contents/${id}.enc?ref=ia`;await poster(await fermer(cle,sel,JSON.stringify({id,t:Date.now(),...d}),'acti-ia-question'),'ia','question');const j=await jeton();let auth=true,fin=Date.now()+3e5;await new Promise(f=>setTimeout(f,25000));
  while(Date.now()<fin){try{const r=await fetch(url,{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json',...(auth?{Authorization:'Bearer '+j}:{})}});if(r.ok){const b=b2t((await r.text()).trim()),x=JSON.parse(await ouvrir(await faireCle(secret,b.slice(0,16)),b,'acti-ia-reponse'));if(!x.ok)throw Error('IA');return x.texte}if(auth&&(r.status==401||r.status==403))auth=false}catch(e){if(e.message=='IA')throw Error("L'IA n'a pas réussi à répondre. Réessaie.")}await new Promise(f=>setTimeout(f,auth?4000:12000))}throw Error("L'IA met trop de temps. Réessaie plus tard.")}};
 /* Toutes les 15 secondes ; toutes les 4 quand on attend une réponse du bot. */
-let relu=0;setInterval(async()=>{if(!S||Date.now()-relu<(attente||tour?3500:14500))return;relu=Date.now();try{await lire()}catch{}if(tour&&Date.now()-tour.t>300000){tour=null;vue(1)}if(attente&&Date.now()-attente.t>180000){if(attente.n<3){attente.n++;attente.t=Date.now();poster(attente.corps).catch(()=>{})}else{attente=null;avis("Pas de réponse du bot. Regarde l'onglet Actions sur GitHub.");vue(1)}}},2000);
+let relu=0;
+/* La nouvelle version est prête : tout de suite si on n'est pas encore entré, sinon quand la personne veut. */
+if('serviceWorker'in navigator){const avait=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!avait)return;if(!S&&!$('mdp').value)location.reload();else{window.neuve=true;if(S)vue(1)}})}
+setInterval(async()=>{if(!S||Date.now()-relu<(attente||tour?3500:14500))return;relu=Date.now();try{await lire()}catch{}if(tour&&Date.now()-tour.t>300000){tour=null;vue(1)}if(attente&&Date.now()-attente.t>180000){if(attente.n<3){attente.n++;attente.t=Date.now();poster(attente.corps).catch(()=>{})}else{attente=null;avis("Pas de réponse du bot. Regarde l'onglet Actions sur GitHub.");vue(1)}}},2000);
 
 /* --- graphique --- */
 function graphe(c,k){let pts=c.courbe,t0=zoom=='jour'?S.now-864e5:zoom=='semaine'?S.now-7*864e5:0;const av=pts.filter(p=>p[0]<t0).at(-1);pts=pts.filter(p=>p[0]>=t0);if(av)pts=[[t0,av[1]],...pts];
@@ -352,9 +360,9 @@ async function agir(a){const c=S.reel;
  if(a=='jeton'){const j=$('ijeton').value.trim();if(!/^(github_pat_|ghp_)\w{20,}$/.test(j)){avis('Ce code ne ressemble pas à un code GitHub.');return}await garderJeton(j);avis('Code gardé, chiffré sur ce téléphone.');vue(1)}
  if(a=='ia-cle'){const j=$('icle').value.trim();if(!/^gsk_\w{20,}$/.test(j)){avis('Ce code ne ressemble pas à une clé Groq.');return}avis('Vérification…',1);let r;try{r=await groq('models',j)}catch{avis('Groq ne répond pas. Réessaie.');return}if(!r.ok){avis(r.status==401?'Groq refuse cette clé. Copie-la en entier.':'Groq a répondu '+r.status+'.');return}const sl=crypto.getRandomValues(new Uint8Array(16));localStorage.setItem('acti.cle-ia',await fermer(await faireCle(secret,sl),sl,j,'cle-ia'));cleIA=null;avis('IA rapide branchée.');vue(1);return}
  if(a=='ia-oubli'){localStorage.removeItem('acti.cle-ia');cleIA=null;vue(1);return}
- if(a=='oublier'){localStorage.removeItem('acti.jeton');localStorage.removeItem('acti.reveil');try{Acti.reveil('')}catch{}vue(1)}
+ if(a=='oublier'){localStorage.removeItem('acti.jeton');jm=null;localStorage.removeItem('acti.reveil');try{Acti.reveil('')}catch{}vue(1)}
  if(a=='cle'){try{const k=await crypto.subtle.generateKey({name:'Ed25519'},true,['sign','verify']),pem=(n,x)=>`-----BEGIN ${n} KEY-----\n${t2b(new Uint8Array(x)).replace(/.{64}(?=.)/g,'$&\n')}\n-----END ${n} KEY-----\n`;creee={pub:pem('PUBLIC',await crypto.subtle.exportKey('spki',k.publicKey)),priv:pem('PRIVATE',await crypto.subtle.exportKey('pkcs8',k.privateKey))};vue(1)}catch{avis('Ce navigateur est trop ancien pour fabriquer la clé. Mets Chrome à jour.')}}}
-$('porte').onsubmit=async e=>{e.preventDefault();$('bent').disabled=true;$('porte').classList.remove('non');$('porte').classList.add('ouvre');$('perr').textContent='';secret=$('mdp').value;try{await lire();$('mdp').value='';entrer()}catch(x){secret='';cle=null;$('porte').classList.add('non');$('perr').textContent=x instanceof SyntaxError||x instanceof TypeError?'La page n\'est pas encore prête. Réessaie dans quelques minutes.':x.message}$('bent').disabled=false;$('porte').classList.remove('ouvre')};
+$('porte').onsubmit=async e=>{e.preventDefault();$('bent').disabled=true;$('porte').classList.remove('non');$('porte').classList.add('ouvre');$('perr').textContent='';secret=$('mdp').value;try{try{await lire(1)}catch{await lire()}$('mdp').value='';entrer();relu=Date.now();lire().catch(()=>{})}catch(x){secret='';cle=null;$('porte').classList.add('non');$('perr').textContent=x instanceof SyntaxError||x instanceof TypeError?'La page n\'est pas encore prête. Réessaie dans quelques minutes.':x.message}$('bent').disabled=false;$('porte').classList.remove('ouvre')};
 function entrer(){window.PEPITE?.entrer(()=>({S,mode}));$('porte').hidden=true;$('app').hidden=false;$('app').classList.add('arrive');window.PLUS?.intro();window.VIE?.bonjour(S,mode);setTimeout(()=>$('app').classList.remove('arrive'),500);vuEcran='';vue(1)}
 /* --- empreinte : l'appli garde le mot de passe dans le coffre du téléphone, seulement si on l'active --- */
 async function empreinteBasculer(){if(Acti.empreinteEtat()=='oui'){Acti.empreinteOublier();vue(1);return}if(await demander("Activer l'empreinte ?",'Ton mot de passe sera gardé chiffré dans ce téléphone. Seule ton empreinte pourra le relire.','Activer'))Acti.empreinteGarder(secret)}

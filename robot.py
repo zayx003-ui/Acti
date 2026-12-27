@@ -6,6 +6,7 @@ Tout ce qui sort d'ici est chiffré avec le secret ACTI_MDP. Les journaux de Git
 """
 import base64
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -763,6 +764,16 @@ class Robot:
 
 
 # ------------------------------------------------------------------ programme
+def coque(site):
+    """Fichiers que le téléphone garde pour ouvrir l'appli tout de suite (voir sw.js). Un seul octet change : la version change."""
+    l = sorted(str(f.relative_to(site)) for f in [site / "index.html", site / "plex.woff2", site / "icone.png", site / "app.webmanifest", *(site / "js").rglob("*")] if f.is_file())
+    modele = Path(__file__).with_name("sw.js").read_text(encoding="utf-8")
+    h = hashlib.sha256(modele.encode())
+    for f in l:
+        h.update(f.encode() + (site / f).read_bytes())
+    (site / "sw.js").write_text(modele.replace("__VERSION__", h.hexdigest()[:12]).replace("'__FICHIERS__'", json.dumps(l)), encoding="utf-8")
+
+
 def principal(etat, site, commande="", action="", client=None, prive=None, mdp=None, attendre=time.sleep, horloge=None,
               pousser=None):
     etat, site = Path(etat), Path(site)
@@ -773,6 +784,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
         shutil.copy(Path(__file__).with_name(f), site / f)
     shutil.copytree(Path(__file__).with_name("js"), site / "js", dirs_exist_ok=True)
     (site / "js" / "regles.txt").write_text(ia.REGLES)  # les mêmes règles pour l'IA rapide
+    coque(site)
     publier = lambda c: (site / "donnees.json").write_text(json.dumps(c), encoding="utf-8")
     mdp = os.environ.get("ACTI_MDP", "") if mdp is None else mdp
     if len(mdp) < MINI:

@@ -343,6 +343,11 @@ class Commandes(Base):
             w = base64.b64decode(n["w"])
             w = json.loads(robot.AESGCM(cle).decrypt(w[:12], w[12:], None))
             self.assertEqual((w["guet"], w["silence"]), ([], False))
+            sw = (s / "sw.js").read_text()  # l'appli gardée sur le téléphone : tous les fichiers, et une version
+            self.assertNotIn("__", sw)
+            for f in [*(s / "js").glob("*"), s / "index.html"]:
+                self.assertIn(json.dumps(str(f.relative_to(s))), sw)
+            self.assertNotIn("donnees.json\", ', sw)
 
     def test_resume_du_dimanche(self):
         self.x.now += (6 - time.gmtime(self.x.now / 1000).tm_wday) * S.JOUR

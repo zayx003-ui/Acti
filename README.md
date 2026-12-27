@@ -16,6 +16,8 @@ Prix et ordres **Revolut X** uniquement, en vrai argent. La grille est éteinte 
 - **Appli Android** : https://github.com/zayx003-ui/Acti/releases/download/appli/ACTI.apk
 - **Secours sans la page** : onglet *Actions* > *Bot ACTI* > *Run workflow* > `urgence` (annule tout, vend tout et éteint)
 
+**Ouverture** : l'appli est gardée sur le téléphone (`sw.js`), avec la dernière copie chiffrée des chiffres. Elle s'ouvre tout de suite, même si GitHub est en panne, et se met à jour en entier ou pas du tout.
+
 **Notifications en direct** (appli Android, au choix) : le téléphone compare le prix public de Kraken aux ordres de la grille, prévient dès qu'un ordre est touché, puis lance un passage du bot, qui confirme. L'appli n'a aucune clé Revolut X : elle ne peut ni acheter ni vendre.
 
 ## Sécurité
