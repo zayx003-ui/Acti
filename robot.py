@@ -29,6 +29,7 @@ import backtest as B
 import controle
 import garde
 import ia
+import lent
 import memoire
 import strategie as S
 from compte import PLAFOND, Compte, RevolutXReel, Virtuel, eu, neuf, pc, px
@@ -110,6 +111,11 @@ class Robot:
         self.sim = Compte("Simulation", self.e["sim"], self.courtier_sim, self.e["reglages"], self.noter, self.prevenir)
         self.reel = Compte("Réel", self.e["reel"], RevolutXReel(prive, attendre=attendre) if prive else None,
                            self.e["reglages"], self.noter, self.prevenir, sauver)
+        if "preuve" not in self.e["reglages"]:
+            self.e["reglages"]["preuve"] = True
+            if self.e["reel"]["actif"]:
+                self.noter("Réel : plus d'achat tant qu'aucune règle n'est prouvée au Labo", "alerte")
+                self.prevenir("🛡️ Réel : achats en pause", "Aucune règle n'est prouvée pour l'instant. Tes euros restent au chaud. La simulation continue.")
 
     def now(self):
         return int(self._horloge() + self.decalage)
@@ -314,6 +320,12 @@ class Robot:
     def _c_silence(self, c):
         self.e["silence"] = bool(c["actif"])
         return "Silence de 22 h à 8 h activé, sauf urgence" if self.e["silence"] else "Silence la nuit coupé"
+
+    def _c_preuve(self, c):
+        """Protection du réel : attendre qu'une règle soit prouvée. La retirer demande le mot de passe dans la page."""
+        self.e["reglages"]["preuve"] = bool(c["actif"])
+        self.noter("Protection du réel " + ("remise" if c["actif"] else "retirée par toi"), "info" if c["actif"] else "alerte")
+        return "Le réel attend une règle prouvée" if c["actif"] else "Protection retirée : le réel peut acheter"
 
     def _c_ntfy(self, c):
         """Notifications par ntfy. Le nom du canal est secret : quiconque le connaît peut lire les messages."""
@@ -553,6 +565,7 @@ class Robot:
         self._surveiller(seulement_ventes=True)
         if self.e["test"]["etat"] in ("vide", "demande"):
             self.tester()
+        self.essai_lent()
         self.resumer()
         self.annoncer()
         self.lire_actus()
@@ -561,6 +574,14 @@ class Robot:
                 self.lire_solde()
             except ErreurAPI:
                 pass
+
+    def essai_lent(self):
+        """Règles lentes, argent inventé. Une panne ici ne gêne jamais le bot."""
+        try:
+            now = self.now()
+            lent.passer(self.e, self.prix, lambda k: self.client.bougies(f"{k}-EUR", (now // JOUR - 365) * JOUR, now, 1440), now, self.e["taker"] / 100)
+        except Exception as err:
+            self.panne("Règles lentes", err)
 
     def lire_actus(self):
         """Une fois par heure. Une panne ici ne gêne jamais le bot."""
@@ -769,7 +790,7 @@ class Robot:
                             "h": self.e.get("courbes", {}).get(p), "sig": self.e.get("signaux", {}).get(p),
                             "att": self.e.get("attentes", {}).get(p)} for p in self.infos],
                 "memoire": self.e.get("memoire", [])[-250:][::-1], "bilan_memoire": memoire.resume(self.e), "douteuses": {p: r for p, r in self.e.get("donnees", {}).items() if r},
-                "version": S.VERSION, "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
+                "version": S.VERSION, "lent": lent.vue(self.e, self.prix), "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
                 "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "duree": DUREE_REEL, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 

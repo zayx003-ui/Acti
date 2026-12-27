@@ -25,3 +25,8 @@ Tu fais évoluer ACTI sans casser l'existant. Priorité : protéger le capital, 
 - le propriétaire valide avec son mot de passe.
 
 Si aucune règle ne passe, le dire et ne rien changer.
+
+## État au 27/12/2026
+- Étapes 1 et 2 faites. Aucune des 7 règles rapides ne passe : la Garde bloque les achats réels (`preuve`), la simulation continue.
+- Règles lentes (Bitcoin et Ether) : moyenne de 100 jours et record sur 55 jours passent les quatre contrôles propres aux règles lentes, sur des prix Binance 2018-2026. Elles tournent en direct avec de l'argent inventé (`lent.py`).
+- Prochaine décision : pas avant trois mois d'essai en direct, et seulement avec l'accord du propriétaire.

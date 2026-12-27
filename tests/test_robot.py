@@ -45,6 +45,7 @@ class Base(unittest.TestCase):
         self.prive = ComptePrive("k" * 64, pem, self.url)
         self.sauves = []
         self.r = self.robot()
+        self.r.e["reglages"]["preuve"] = False  # ici on teste les ordres ; la protection a son propre test
         self.r.lire_marche()
 
     def tearDown(self):
@@ -363,7 +364,7 @@ class Commandes(Base):
         for n in ({"stop": 0}, {"somme": "2"}, {"somme": True}, {"cryptos": []}, {"stop": 5, "objectif": 4}, {"profil": "yolo"}):
             with self.assertRaises(ValueError):
                 self.r.regler(n)
-        self.assertEqual(self.r.e["reglages"], robot.DEPART)
+        self.assertEqual(self.r.e["reglages"], {**robot.DEPART, "preuve": False})
 
     def test_passage_complet_chiffre(self):
         with tempfile.TemporaryDirectory() as d:

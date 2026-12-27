@@ -337,7 +337,7 @@ class Compte:
 
     def interdits(self, now):
         """Pourquoi le bot n'a pas le droit d'acheter maintenant."""
-        return garde.interdits(self.e, self.r, self._trades(), now)
+        return garde.interdits(self.e, self.r, self._trades(), now, self.nom == "Réel")
 
     # --- vie d'une position
     def surveiller(self, now, prix, infos):

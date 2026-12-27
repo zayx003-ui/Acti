@@ -74,6 +74,33 @@ class TestMemoire(Base):
         self.assertFalse([c for c in self.achats() if "BTC" in json.dumps(c)])
         self.assertTrue([m for m in self.r.e["memoire"] if m["p"] == "BTC-EUR" and "incomplets" in m["raisons"][0]])
 
+    def test_reel_attend_une_regle_prouvee(self):
+        self.allumer()
+        e = json.loads(json.dumps(self.r.e))
+        del e["reglages"]["preuve"]  # état d'avant : la protection se met toute seule
+        self.r = self.robot(e)
+        self.r.lire_marche()
+        self.assertTrue(self.r.e["reel"]["actif"])  # rien n'est éteint
+        self.assertIn("pause", self.r.e["notif"]["liste"][-1]["titre"])
+        self.signal()
+        self.assertEqual(self.achats(), [])
+        self.assertIsNotNone(self.r.e["sim"]["position"])  # la simulation, elle, continue
+        self.r.commander({"id": "p", "t": self.x.now, "type": "preuve", "actif": False})
+        self.x.now += 3 * H
+        self.r.lire_prix()
+        self.signal("ETH-EUR")
+        self.assertEqual(len(self.achats()), 1)
+        n = len(self.r.e["notif"]["liste"])
+        self.assertEqual(len(self.robot(self.r.e).e["notif"]["liste"]), n)  # prévenu une seule fois
+
+    def test_protection_ne_bloque_pas_la_vente(self):
+        self.allumer()
+        self.signal()
+        self.r.commander({"id": "p", "t": self.x.now, "type": "preuve", "actif": True})
+        self.r.commander({"id": "v", "t": self.x.now, "type": "reel_vendre"})
+        self.tour()
+        self.assertIsNone(self.r.e["reel"]["position"])
+
     def test_signal_garde_puis_suite(self):
         d = {"paire": "BTC-EUR", "bougie": self.x.now // H * H - 300 * H, "prix": 1.0, "stop_rel": .01, "objectif_rel": .02, "strategie": "tendance",
              "score": 80, "decision": "BUY", "blocages": [], "pour": ["a"], "contre": [], "indicateurs": {"rsi": 50.123456}}

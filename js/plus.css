@@ -16,3 +16,4 @@
 .prot{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center}.pt{width:10px;height:10px;border-radius:5px;background:var(--plus)}.pt.non{background:var(--moins)}.pt.att{background:var(--mode)}
 .intel{margin-top:14px}.intel h2{margin:28px 0 8px}.intel .carte+h2{margin-top:26px}.intel .n{white-space:nowrap}.intel>.petit.doux{margin-top:12px}.intel .liste>.prot{display:grid;grid-template-columns:10px minmax(0,1fr) auto;justify-content:start;text-align:left}
 .intel .liste button .ligne{gap:12px;align-items:start}.intel .liste button .ligne>:first-child{flex:1;min-width:0}.intel .liste button .ligne>:last-child{flex:none}
+.intel .carte .gros{font-size:30px;line-height:1.2;overflow-wrap:normal}

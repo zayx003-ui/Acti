@@ -49,14 +49,26 @@ window.INTEL = (() => {
 
   /* --- labo --- */
   const mois = t => new Date(t).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const bien = l => l.criteres && Object.values(l.criteres).filter(Boolean).length, regle = (nom, g, k, u, at) => `<div><button ${at}><span class="ligne entre"><b>${E(nom)}</b><b class="n">${g}</b></span><span class="ligne entre petit doux"><span>${k === 4 ? '<span class="plus">4 contrôles sur 4</span>' : `${k} contrôle${k > 1 ? 's' : ''} sur 4`}</span><span>${u}</span></span></button></div>`;
+  function enDirect() {
+    const d = S.lent; if (!d) return ''; const j = Math.floor((S.now - d.debut) / 864e5);
+    return `<h2>Règles lentes, essai en direct</h2><p class="petit doux">Argent inventé, vrais prix. ${j < 1 ? 'Commencé aujourd’hui.' : `Depuis ${j} jour${j > 1 ? 's' : ''}.`}${j < 90 ? ' Il faut au moins trois mois pour juger.' : ''}</p><div class="liste">${d.comptes.map(c => `<div class="ligne entre"><span>${E(c.nom)}<br><span class="petit doux">${c.tient.length ? 'Tient : ' + c.tient.map(k => E(nomC(k))).join(' et ') : d.decide ? 'Reste en euros' : 'Première décision bientôt'}</span></span><b class="n">${pct(c.gain, 1)}</b></div>`).join('')}<div class="ligne entre"><span>Garder Bitcoin et Ether</span><b class="n">${pct(d.garder, 1)}</b></div></div>`;
+  }
   function leLabo() {
-    if (labo === null) return '<i class="os" style="height:180px"></i>'; if (!labo) return vide('Les premiers résultats arrivent bientôt.');
-    const n = labo.lignes.filter(l => l.reussi).length, g = labo.garder.verification, mc = labo.monte_carlo;
-    return `<div class="carte plein"><p class="gros">${n ? `${n} règle${n > 1 ? 's' : ''} sur ${labo.lignes.length}` : 'Aucune règle'}</p><p>${n ? 'réussi' + (n > 1 ? 'ssent' : 't') + ' les quatre contrôles. À confirmer en simulation.' : 'ne réussit les quatre contrôles. Mieux vaut laisser le réel éteint, ou à une toute petite somme.'}</p><p class="petit doux">Vrais prix Revolut X, ${labo.cryptos} cryptos, vérifié entre ${mois(labo.coupe)} et ${mois(labo.fin)}.</p></div>
-      <h2>Les règles testées</h2><div class="liste">${labo.lignes.map((l, i) => { const v = l.periodes.verification, k = Object.values(l.criteres).filter(Boolean).length; return `<div><button data-lb="${i}"><span class="ligne entre"><b>${E(l.nom)}</b><b class="n">${pct(v.moyenne, 2)}</b></span><span class="ligne entre petit doux"><span>${k} contrôle${k > 1 ? 's' : ''} sur 4</span><span>par trade</span></span></button></div>`; }).join('')}</div>
+    if (labo === null) return '<i class="os" style="height:180px"></i>'; if (!labo?.lignes) return vide('Les premiers résultats arrivent bientôt.') + enDirect();
+    const L = labo.lentes, lq = L ? L.lignes.filter(l => l.reussi).length : 0, n = labo.lignes.filter(l => l.reussi).length, g = labo.garder.verification, mc = labo.monte_carlo, an = t => new Date(t).getFullYear();
+    return `<div class="carte plein"><p class="gros">${lq || n ? `${lq + n} règle${lq + n > 1 ? 's' : ''} prometteuse${lq + n > 1 ? 's' : ''}` : 'Aucune règle'}</p><p>${lq ? `Des règles lentes, qui achètent peu. Elles passent les quatre contrôles sur le passé, et doivent encore faire leurs preuves en direct.` : n ? 'À confirmer en simulation.' : 'ne réussit les quatre contrôles.'}</p></div>
+      ${enDirect()}
+      ${L ? `<h2>Règles lentes, de ${an(L.debut)} à ${an(L.fin)}</h2><div class="liste">${L.lignes.map((l, i) => regle(l.nom, '−' + N(l.periodes.verification.baisse, 0) + ' %', bien(l), 'pire baisse', `data-ll="${i}"`)).join('')}<div class="ligne entre"><span>Garder Bitcoin et Ether</span><b class="n">−${N(L.lignes.find(l => l.id === 'duo200').periodes.verification.garder.baisse, 0)} %</b></div></div>` : ''}
+      <h2>Règles rapides du bot actuel</h2><p class="petit doux">Vrais prix Revolut X, ${labo.cryptos} cryptos, entre ${mois(labo.coupe)} et ${mois(labo.fin)}.</p><div class="liste">${labo.lignes.map((l, i) => regle(l.nom, pct(l.periodes.verification.moyenne, 2), bien(l), 'par trade', `data-lb="${i}"`)).join('')}</div>
       <h2>La note sert-elle ?</h2><div class="nts">${labo.notes.map(x => `<div><small>${x.de ? x.a > 100 ? '80 et plus' : `${x.de} à ${x.a - 1}` : 'Moins de 60'}</small><b>${pct(x.moyenne, 2)}</b><small>${x.n} signaux</small></div>`).join('')}</div>
       ${mc.milieu == null ? '' : `<h2>Après 100 trades, style Équilibré</h2>${ligne('Cas malchanceux', pct(mc.bas, 0))}${ligne('Cas du milieu', pct(mc.milieu, 0))}${ligne('Cas chanceux', pct(mc.haut, 0))}<p class="petit doux">5 000 tirages à partir des trades du test. Ce n’est pas une prédiction.</p>`}
-      <p class="petit doux">Garder les 11 cryptos principales sur la même période : ${pct(g, 0)}. Test du ${D(labo.t)}, refait chaque dimanche. ${labo.cahier.length} essai${labo.cahier.length > 1 ? 's' : ''} au cahier.</p>`;
+      <p class="petit doux">Garder les 11 cryptos principales sur la même période : ${pct(g, 0)}. Tout est retesté chaque dimanche.</p>`;
+  }
+  function lente(i) {
+    const L = labo.lentes, l = L.lignes[i], a = l.periodes.reglage, v = l.periodes.verification;
+    fiche(`<div class="ligne entre"><h3>${E(l.nom)}</h3><button class="rond" data-fermer aria-label="Fermer">×</button></div><div class="liste">${L.criteres.map(([k, n]) => ligne(E(n), l.criteres[k] ? '<span class="plus">Oui</span>' : '<span class="moins">Non</span>')).join('')}</div>
+      <table><tr><th><th>${mois(L.debut).slice(-4)}–${mois(L.coupe).slice(-4)}<th>${mois(L.coupe).slice(-4)}–${mois(L.fin).slice(-4)}</tr>${[['Résultat', x => pct(x.rendement, 0)], ['En gardant', x => pct(x.garder.rendement, 0)], ['Pire baisse', x => N(x.baisse, 0) + ' %'], ['Pire baisse en gardant', x => N(x.garder.baisse, 0) + ' %'], ['Temps investi', x => N(x.investi, 0) + ' %'], ['Ordres', x => x.ordres]].map(([n, f]) => `<tr><td>${n}<td>${f(a)}<td>${f(v)}</tr>`).join('')}</table><p class="petit doux" style="margin-top:8px">Prix en dollars de Binance, pour le test seulement. Coût compté : ${N(L.cout, 2)} % par ordre. Le passé ne garantit rien : la règle peut perdre longtemps.</p>`);
   }
   function essai(i) {
     const l = labo.lignes[i], v = l.periodes.verification, r = l.periodes.reglage;
@@ -67,8 +79,8 @@ window.INTEL = (() => {
   /* --- protections --- */
   const oui = (k, a, b, c = '') => `<div class="ligne prot"><i class="pt ${k}"></i><span>${a}${c ? `<br><span class="petit doux">${c}</span>` : ''}</span><b class="n">${b}</b></div>`;
   function protections(S, mode) {
-    const c = S[mode], g = c.garde, d = Object.entries(S.douteuses || {}), perte = 100 * (1 - c.valeur / c.somme), max = S.reglages.perte_totale;
-    return `<div class="liste">${oui(g.donnees[1] && g.donnees[0] < g.donnees[1] / 2 ? 'non' : 'ok', 'Prix contrôlés', g.donnees[1] ? `${g.donnees[0]} sur ${g.donnees[1]}` : 'à venir', d.length ? 'Pas d’achat sur ' + d.slice(0, 8).map(x => sy(x[0])).join(', ') + (d.length > 8 ? '…' : '') : 'Aucune donnée douteuse')}
+    const c = S[mode], g = c.garde, rl = mode === 'reel', d = Object.entries(S.douteuses || {}), perte = 100 * (1 - c.valeur / c.somme), max = S.reglages.perte_totale;
+    return `${rl ? `<div class="carte plein"><p class="gros">${g.preuve ? 'Achats en pause' : 'Protection retirée'}</p><p>${g.preuve ? 'Le réel n’achète rien tant qu’aucune règle n’est prouvée.' : 'Le réel peut acheter avec des règles qui perdent en moyenne dans les tests.'}</p><button data-pv style="margin-top:12px">${g.preuve ? 'Retirer cette protection' : 'Remettre la protection'}</button></div>` : ''}<div class="liste">${oui(g.donnees[1] && g.donnees[0] < g.donnees[1] / 2 ? 'non' : 'ok', 'Prix contrôlés', g.donnees[1] ? `${g.donnees[0]} sur ${g.donnees[1]}` : 'à venir', d.length ? 'Pas d’achat sur ' + d.slice(0, 8).map(x => sy(x[0])).join(', ') + (d.length > 8 ? '…' : '') : 'Aucune donnée douteuse')}
       ${g.position ? oui(g.stop ? 'ok' : 'non', 'Position protégée', g.stop ? 'Oui' : 'Non', mode === 'reel' ? 'Stop et objectif posés chez Revolut X' : 'Stop virtuel') : oui('ok', 'Position ouverte', 'Aucune')}
       ${oui(g.trades[0] < g.trades[1] ? 'ok' : 'att', 'Trades aujourd’hui', `${g.trades[0]} sur ${g.trades[1]}`)}
       ${g.perte_jour[1] ? oui(g.perte_jour[0] < g.perte_jour[1] ? 'ok' : 'att', 'Perte du jour', `${N(g.perte_jour[0], 1)} % sur ${N(g.perte_jour[1], 0)} %`) : oui('att', 'Perte du jour', 'Pas de limite', 'À choisir dans Réglages')}
@@ -79,16 +91,19 @@ window.INTEL = (() => {
       ${c.attente.length ? `<h2>Ce qui bloque un achat</h2><ul>${c.attente.map(x => `<li>${E(virg(x))}</li>`).join('')}</ul>` : ''}<p class="petit doux">La Garde peut seulement refuser un achat. Elle ne bloque jamais une vente.</p>`;
   }
 
+  async function preuve() {
+    const on = S.reel.garde.preuve; if (on && !await demander('Laisser le réel acheter ?', 'Dans les tests, les règles actuelles perdent en moyenne et ne font pas mieux que le hasard. Tape ton mot de passe si tu veux quand même.', 'Retirer', 1)) return; envoyer('preuve', { actif: !on });
+  }
   addEventListener('click', e => {
-    const z = e.target.closest?.('[data-it],[data-md],[data-mplus],[data-lb]'); if (!z) return; const d = z.dataset;
-    if (d.it) { o = d.it; if (o === 'l' && !labo) lire(); vue(1); } else if (d.md) detail(d.md); else if (d.lb) essai(+d.lb); else { combien += 30; vue(1); }
+    const z = e.target.closest?.('[data-it],[data-md],[data-mplus],[data-lb],[data-ll],[data-pv]'); if (!z) return; const d = z.dataset;
+    if (d.it) { o = d.it; if (o === 'l' && !labo) lire(); vue(1); } else if (d.md) detail(d.md); else if (d.lb) essai(+d.lb); else if (d.ll) lente(+d.ll); else if ('pv' in d) preuve(); else { combien += 30; vue(1); }
   });
   return {
     page: (S, mode) => `${seg('it', ong, o)}<div class="intel">${o === 'm' ? marche(S) : o === 'd' ? decisions(S, mode) : o === 'l' ? leLabo() : protections(S, mode)}</div>`,
     /* Pour Pépite : des faits, jamais une conclusion. */
     faits(S) {
       const c = contexte(S), b = S.bilan_memoire, l = (S.memoire || []).slice(0, 3), i = inhabituel(S);
-      return `${c ? `CONTEXTE (écran Intelligence) : ${c.nom.toLowerCase()} ; en hausse : ${c.haut} cryptos, en baisse : ${c.bas}. ` : ''}${i.length ? `Inhabituel : ${i.slice(0, 3).map(x => `${sy(x.x.paire)}, ${x.f[0][1]}`).join(' ; ')}. ` : ''}${b?.signaux ? `Signaux gardés en mémoire : ${b.signaux}. Acceptés et terminés : ${b.gardes[0]}, moyenne ${b.gardes[1] ?? '?'} %. Refusés et terminés : ${b.refuses[0]}, moyenne ${b.refuses[1] ?? '?'} %. ` : ''}${l.map(m => `Signal ${sy(m.p)} du ${D(m.t)} : note ${m.note}, ${m.dec === 'BUY' ? 'accepté' : 'refusé (' + m.raisons[0] + ')'}. `).join('')}${labo ? `LABO (test sur le passé, vrais prix Revolut X, frais compris) : ${labo.lignes.map(x => `${x.nom} ${N(x.periodes.verification.moyenne, 2)} % par trade, ${Object.values(x.criteres).filter(Boolean).length} contrôle(s) réussi(s) sur 4`).join(' ; ')}. Garder les 11 cryptos principales : ${N(labo.garder.verification, 0)} %.` : ''}\n`;
+      return `${c ? `CONTEXTE (écran Intelligence) : ${c.nom.toLowerCase()} ; en hausse : ${c.haut} cryptos, en baisse : ${c.bas}. ` : ''}${i.length ? `Inhabituel : ${i.slice(0, 3).map(x => `${sy(x.x.paire)}, ${x.f[0][1]}`).join(' ; ')}. ` : ''}${b?.signaux ? `Signaux gardés en mémoire : ${b.signaux}. Acceptés et terminés : ${b.gardes[0]}, moyenne ${b.gardes[1] ?? '?'} %. Refusés et terminés : ${b.refuses[0]}, moyenne ${b.refuses[1] ?? '?'} %. ` : ''}${l.map(m => `Signal ${sy(m.p)} du ${D(m.t)} : note ${m.note}, ${m.dec === 'BUY' ? 'accepté' : 'refusé (' + m.raisons[0] + ')'}. `).join('')}${labo?.lignes ? `RÈGLES RAPIDES du bot, testées au Labo sur le passé (vrais prix Revolut X, frais compris) : ${labo.lignes.slice(0, 3).map(x => `${x.nom} ${N(x.periodes.verification.moyenne, 2)} % par trade, ${Object.values(x.criteres).filter(Boolean).length} contrôle(s) réussi(s) sur 4`).join(' ; ')}. Garder les 11 cryptos principales : ${N(labo.garder.verification, 0)} %. ${labo.lentes ? `RÈGLES LENTES (passé long, prix Binance) : ${labo.lentes.lignes.filter(x => x.reussi).map(x => `${x.nom}, pire baisse ${N(x.periodes.verification.baisse, 0)} % contre ${N(x.periodes.verification.garder.baisse, 0)} % en gardant`).join(' ; ')}. Elles tournent seulement avec de l’argent inventé, trois mois au moins. ` : ''}${S.reel.garde.preuve ? 'Le réel n’achète rien tant qu’aucune règle n’est prouvée.' : ''}` : ''}\n`;
     },
     onglet: k => { o = k; vue(1); }, labo: () => labo
   };
