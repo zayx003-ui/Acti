@@ -4,6 +4,10 @@ Prix et ordres **Revolut X** uniquement, en vrai argent. La grille est éteinte 
 
 **La règle** : une zone de ± 35 % autour du prix, 18 étages de 4 %. Chaque étage achète à son prix et revend un étage plus haut, avec des ordres qui attendent chez Revolut X. Une fois par jour, trois moyennes (50, 100, 200 jours) votent : au moins deux oui pour ouvrir, sinon tout est annulé et vendu.
 
+**À l'écran** : une jauge par crypto, en pourcentage du prix de départ, avec ce qu'il faut de hausse pour vendre et de baisse pour acheter.
+
+**PEPE** : la même grille avec 100 € inventés et les vrais prix (`virtuel.py`), sans le vote, à part. Elle ne parle jamais au vrai compte.
+
 - **Page** : https://zayx003-ui.github.io/Acti/ (mot de passe demandé)
 - **Appli Android** : https://github.com/zayx003-ui/Acti/releases/download/appli/ACTI.apk
 - **Secours sans la page** : onglet *Actions* > *Bot ACTI* > *Run workflow* > `urgence` (annule tout, vend tout et éteint)

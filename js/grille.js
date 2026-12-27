@@ -1,25 +1,46 @@
-/* La grille à l'écran : l'échelle des étages, le vote, les ordres. Lecture seule, rien ici n'envoie d'ordre. */
+/* La grille à l'écran : la jauge, le détail des étages, le vote, les ordres. Lecture seule, rien ici n'envoie d'ordre. */
 window.GRILLE = (() => {
-  const NOM = { BTC: 'Bitcoin', ETH: 'Ether' }, nom = k => NOM[k] || k, lit = k => { try { return localStorage.getItem('acti.' + k); } catch { return null; } };
-  let choix = lit('grille') in NOM ? lit('grille') : 'BTC', avant = {};
+  const nom = k => (typeof S === 'object' && S?.grille?.noms?.[k]) || k, lit = k => { try { return localStorage.getItem('acti.' + k); } catch { return null; } };
+  let choix = lit('grille') || 'BTC', avant = {};
   const choisir = k => { choix = k; try { localStorage.setItem('acti.grille', k); } catch { /* sans mémoire */ } };
-  const prixDe = (S, k) => { const m = S.marche.find(x => x.paire === k + '-EUR'); return m?.bid ? (m.bid + (m.ask || m.bid)) / 2 : S.grille.cases[k].bid || null; };
-  const court = x => x.toLocaleString('fr-FR', { maximumSignificantDigits: x >= 1000 ? 5 : 4 });
+  const prixDe = (S, k) => { const m = S.marche.find(x => x.paire === k + '-EUR'); return m?.bid ? (m.bid + (m.ask || m.bid)) / 2 : S.grille.cases[k]?.bid || null; };
+  /* Somme minimum pour ces cryptos : l'argent est partagé à parts égales, donc la plus exigeante décide. */
+  const mini = (S, l) => l.length * Math.max(0, ...l.map(k => S.grille.possibles[k] || 0));
+  const court = x => x.toLocaleString('fr-FR', { maximumSignificantDigits: x >= 1000 ? 5 : x < .001 ? 3 : 4 });
+
+  /* La jauge : une ligne, le départ, et où on est. Tout en pourcentage du prix de départ. */
+  const pc = (x, d = 1) => (Math.abs(x) < .5 / 10 ** (d + 2) ? '' : x < 0 ? '−' : '+') + N(Math.abs(x) * 100, d) + ' %', sans = x => N(Math.abs(x) * 100, 1) + ' %';
+  function jauge(S, k, g = S.grille) {
+    const c = g.cases[k], cle = 'j' + (g === S.grille ? '' : 'v') + k, prix = prixDe(S, k), t = droite => `<div class="ligne entre"><b>${nom(k)}</b><span class="petit doux">${droite}</span></div>`;
+    if (!prix) return `<div class="jg">${t('Prix au prochain passage')}</div>`;
+    const barre = (p, de, a, dep, dit, l, m, r) => { const av = avant[cle] ?? de; avant[cle] = p; return `<div class="jg-r" role="img" aria-label="${dit}" style="--p:${p.toFixed(1)}%;--a:${av.toFixed(1)}%;--g:${Math.min(a, p).toFixed(1)}%;--l:${Math.abs(p - a).toFixed(1)}%;--g0:${Math.min(a, av).toFixed(1)}%;--l0:${Math.abs(av - a).toFixed(1)}%"><i class="jg-f"></i>${dep}<i class="jg-i"></i><b class="jg-b">${dit}</b></div><div class="jg-l petit doux"><span>${l}</span>${m}<span>${r}</span></div>`; };
+    if (c.niveaux.length) {
+      const o = c.niveaux[g.n], bas = c.niveaux[0] * (1 - g.pas / 100), haut = c.niveaux.at(-1), L = x => Math.max(0, Math.min(100, 100 * Math.log(x / bas) / Math.log(haut / bas))), v = c.niveaux.find((x, i) => i && c.etages[i - 1].plein && x >= prix), a = c.niveaux.filter((x, i) => c.etages[i] && !c.etages[i].plein && x <= prix).at(-1);
+      return `<div class="jg">${t(`${N(100 * c.etages.filter(e => e.plein).length / c.etages.length, 0)} % investi`)}${barre(L(prix), L(o), L(o), `<i class="jg-d" style="left:${L(o).toFixed(1)}%"></i>`, 'Ici : ' + pc(prix / o - 1), pc(bas / o - 1, 0), `<span class="jg-m" style="left:${L(o).toFixed(1)}%">Départ</span>`, pc(haut / o - 1, 0))}
+        <div class="jg-s"><div><small>${a ? 'Elle achète si ça baisse de' : 'Achat'}</small><b>${a ? sans(1 - a / prix) : 'Tout est acheté'}</b></div><div><small>${v ? 'Elle vend si ça monte de' : 'Vente'}</small><b>${v ? sans(v / prix - 1) : 'Tout est vendu'}</b></div></div></div>`;
+    }
+    const x = S.grille.votes[k]; if (g !== S.grille || !x?.moyennes) return `<div class="jg">${t(E(c.attend || 'S’ouvre au prochain passage'))}</div>`;
+    /* Fermée : combien il manque pour que deux moyennes sur trois disent oui. Une moyenne dit oui 2 % au-dessus d'elle. */
+    const seuils = x.moyennes.filter(m => !m[2]).map(m => m[1] * 1.02).sort((p, q) => p - q), but = x.n >= g.oui ? 0 : seuils[g.oui - x.n - 1], il = but ? but / prix - 1 : 0, p = 100 * (1 - Math.min(1, Math.max(0, 1 - prix / (but || prix)) / .4));
+    return `<div class="jg">${t(`Vote ${x.n} sur 3`)}${barre(p, 0, 0, '', but && il > 0 ? `Il manque ${sans(il)}` : 'C’est bon', '', '', 'Elle commence')}
+      <p class="petit doux">${!but ? `Le vote dit oui : ${S.reel.actif ? 'elle s’ouvre au prochain passage' : 'allumée, elle commencerait tout de suite'}.` : il > 0 ? `${nom(k)} doit monter d’environ <b>${sans(il)}</b> pour que la grille commence.` : 'Le prix est assez haut. Le vote est recompté ce soir.'}</p></div>`;
+  }
+  let ouvert = false; document.addEventListener('toggle', e => { if (e.target.classList?.contains('jg-plus')) ouvert = e.target.open; }, true);
 
   /* Dix-huit étages. Plein : la crypto est achetée. Vide : un ordre d'achat attend. La barre du prix glisse d'une lecture à l'autre. */
-  function echelle(S, k) {
-    const g = S.grille, c = g.cases[k], prix = prixDe(S, k), vrai = c.niveaux.length > 0; if (!prix) return '<p class="doux">Le prix arrive au prochain passage.</p>';
+  function echelle(S, k, g = S.grille) {
+    const c = g.cases[k], cle = (g === S.grille ? '' : 'v') + k, prix = prixDe(S, k), vrai = c.niveaux.length > 0; if (!prix) return '<p class="doux">Le prix arrive au prochain passage.</p>';
     const pas = 1 + g.pas / 100, niv = vrai ? c.niveaux : Array.from({ length: 2 * g.n + 1 }, (_, i) => prix * pas ** (i - g.n)), et = vrai ? c.etages : Array.from({ length: 2 * g.n }, (_, i) => ({ plein: i >= g.n, ordre: null })), nb = et.length;
-    const H = 16, haut = 12, L = 360, x0 = 74, x1 = 262, pos = p => haut + H * (nb - Math.max(-.6, Math.min(nb + .6, Math.log(p / niv[0]) / Math.log(pas)))), y = pos(prix), total = haut * 2 + H * nb;
+    const H = 16, haut = 12, L = 360, x0 = 74, W = Math.max(86, court(prix).length * 7.4 + 28), x1 = L - W - 12, pos = p => haut + H * (nb - Math.max(-.6, Math.min(nb + .6, Math.log(p / niv[0]) / Math.log(pas)))), y = pos(prix), total = haut * 2 + H * nb;
     const vente = et.findIndex((e, i) => e.plein && niv[i + 1] >= prix), achat = et.reduce((r, e, i) => !e.plein && niv[i] <= prix ? i : r, -1);
-    const vu = avant[k] || {}, memes = vu.niv === niv[0] && vrai; const de = memes ? vu.y : y; avant[k] = { niv: niv[0], y, plein: et.map(e => e.plein) };
+    const vu = avant[cle] || {}, memes = vu.niv === niv[0] && vrai; const de = memes ? vu.y : y; avant[cle] = { niv: niv[0], y, plein: et.map(e => e.plein) };
     const txt = (p, yy, cl = '') => `<text x="${x0 - 10}" y="${yy + 4}" text-anchor="end" class="${cl}">${court(p)}</text>`, loin = yy => Math.abs(yy - y) > 13;
     const lignes = et.map((e, i) => { const yy = haut + H * (nb - i - 1) + 2, change = memes && vu.plein?.[i] !== e.plein, rang = Math.abs(i + .5 - (nb - (y - haut) / H));
       return `<rect class="et ${e.plein ? 'plein' : 'vide'} ${change ? 'change' : ''}" x="${x0}" y="${yy}" width="${x1 - x0}" height="${H - 4}" style="--r:${Math.round(rang)}"/>`; }).join('');
     const yv = vente >= 0 ? pos(niv[vente + 1]) : null, ya = achat >= 0 ? pos(niv[achat]) : null;
     return `<svg class="echelle ${vrai ? '' : 'apercu'}" viewBox="0 0 ${L} ${total}" role="img" aria-label="Grille ${nom(k)} : ${et.filter(e => e.plein).length} étages achetés sur ${nb}, prix ${court(prix)} euros">${lignes}
       ${txt(niv[nb], haut + 2)}${txt(niv[0], haut + H * nb - 2)}${yv != null && loin(yv) && yv > haut + 16 ? txt(niv[vente + 1], yv, 'fort') : ''}${ya != null && loin(ya) && ya < haut + H * nb - 16 ? txt(niv[achat], ya, 'fort') : ''}
-      <g class="prix" style="--de:${(de - y).toFixed(1)}px;transform:translateY(${y.toFixed(1)}px)"><path class="halo" d="M${x0 - 6} 0H${L}"/><path d="M${x0 - 6} 0H${L - 84}"/><rect x="${L - 86}" y="-12" width="86" height="24" rx="2"/><text x="${L - 43}" y="4.500" text-anchor="middle">${court(prix)} €</text></g></svg>`;
+      <g class="prix" style="--de:${(de - y).toFixed(1)}px;transform:translateY(${y.toFixed(1)}px)"><path class="halo" d="M${x0 - 6} 0H${L}"/><path d="M${x0 - 6} 0H${L - W + 2}"/><rect x="${L - W}" y="-12" width="${W}" height="24" rx="2"/><text x="${L - W / 2}" y="4.500" text-anchor="middle">${court(prix)} €</text></g></svg>`;
   }
   function vote(S, k) {
     const v = S.grille.votes[k]; if (!v?.moyennes) return '<p class="petit doux">Le vote du jour arrive au prochain passage.</p>'; const oui = v.n >= S.grille.oui;
@@ -27,18 +48,26 @@ window.GRILLE = (() => {
       <div class="liste petit">${v.moyennes.map(([j, p, ok]) => `<div class="ligne entre"><span>Moyenne de ${j} jours : ${P(p)}</span><b>${ok ? 'au-dessus' : 'en dessous'}</b></div>`).join('')}</div><p class="petit doux">Hier soir, ${nom(k)} valait ${P(v.prix)}. Il faut deux moyennes sur trois pour acheter. Recompté chaque jour.</p></details>`;
   }
   function carte(S) {
-    const g = S.grille, k = choix, c = g.cases[k], vrai = c.niveaux.length > 0, prix = prixDe(S, k), pl = c.etages.filter(e => e.plein).length, v = vrai && c.etages.findIndex((e, i) => e.plein && c.niveaux[i + 1] >= prix), a = vrai ? c.etages.reduce((r, e, i) => !e.plein && c.niveaux[i] <= prix ? i : r, -1) : -1;
-    return `<div class="gr-t"><div class="seg">${Object.keys(g.cases).map(x => `<button data-gk="${x}" aria-pressed="${x === k}">${nom(x)}</button>`).join('')}</div>${vrai ? '' : '<span class="petit doux">Aperçu</span>'}</div>${echelle(S, k)}
-      ${vrai ? `<div class="duo"><div><small>Prochaine vente</small><b>${v >= 0 ? P(c.niveaux[v + 1]) : '—'}</b></div><div><small>Prochain achat</small><b>${a >= 0 ? P(c.niveaux[a]) : '—'}</b></div><div><small>Étages achetés</small><b>${pl} sur ${c.etages.length}</b></div><div><small>Cette grille</small><b>${G(c.gain)}</b></div></div>` : `<p class="petit doux">Si elle s’ouvrait maintenant : les étages pleins seraient achetés tout de suite, les vides en cas de baisse. Chacun se revend ${N(g.pas, 0)} % plus haut.</p>`}${vote(S, k)}`;
+    const g = S.grille, ks = Object.keys(g.cases); if (!g.cases[choix]) choix = ks[0]; const k = choix, c = g.cases[k], vrai = c.niveaux.length > 0, prix = prixDe(S, k), pl = c.etages.filter(e => e.plein).length, v = vrai && c.etages.findIndex((e, i) => e.plein && c.niveaux[i + 1] >= prix), a = vrai ? c.etages.reduce((r, e, i) => !e.plein && c.niveaux[i] <= prix ? i : r, -1) : -1;
+    return `<div class="jgs">${ks.map(x => jauge(S, x)).join('')}</div>${ks.some(x => g.cases[x].niveaux.length) ? '<p class="petit doux jg-x">Tout à gauche, elle vend tout pour couper la perte. Tout à droite, elle a tout revendu plus cher.</p>' : ''}
+      <details class="jg-plus" ${ouvert ? 'open' : ''}><summary>Voir le détail</summary><div class="gr-t"><div class="seg">${ks.map(x => `<button data-gk="${x}" aria-pressed="${x === k}">${ks.length > 2 ? x : nom(x)}</button>`).join('')}</div>${vrai ? '' : '<span class="petit doux">Aperçu</span>'}</div>${echelle(S, k)}
+      ${vrai ? `<div class="duo"><div><small>Prochaine vente</small><b>${v >= 0 ? P(c.niveaux[v + 1]) : '—'}</b></div><div><small>Prochain achat</small><b>${a >= 0 ? P(c.niveaux[a]) : '—'}</b></div><div><small>Étages achetés</small><b>${pl} sur ${c.etages.length}</b></div><div><small>Cette grille</small><b>${G(c.gain)}</b></div></div>` : `<p class="petit doux">Si elle s’ouvrait maintenant : les étages pleins seraient achetés tout de suite, les vides en cas de baisse. Chacun se revend ${N(g.pas, 0)} % plus haut.</p>`}${vote(S, k)}</details>`;
   }
-  function ordres(S, n) {
-    const l = S.grille.mvts.slice(0, n); if (!l.length) return '<p class="doux">Aucun ordre pour l’instant.</p>';
+  function ordres(S, n, tous = S.grille.mvts) {
+    const l = tous.slice(0, n); if (!l.length) return '<p class="doux">Aucun ordre pour l’instant.</p>';
     return `<div class="liste">${l.map(([t, k, s, prix, eur, gain]) => `<div class="ligne entre ordre"><span class="sens ${s}">${s === 'achat' ? 'Achat' : 'Vente'}</span><span><b>${nom(k)}</b><br><span class="petit doux">à ${P(prix)}, ${D(t)}</span></span><span class="n"><b>${A(eur)}</b>${gain == null ? '' : `<br><span class="petit">${G(gain)}</span>`}</span></div>`).join('')}</div>`;
+  }
+  /* La grille en argent virtuel : même jauge, mais rien ne touche au vrai compte. */
+  function essai(S) {
+    const x = S.essai; if (!x) return ''; const k = x.crypto, g = x.valeur - x.somme, j = Math.floor((S.now - x.debut) / 864e5);
+    return `<p class="petit doux">${N(x.somme, 0)} € inventés, vrais prix, ${j < 1 ? 'depuis aujourd’hui' : `depuis ${j} jour${j > 1 ? 's' : ''}`}. Elle joue tout le temps, sans le vote. Rien ici ne touche ton vrai argent.</p>
+      <p class="virt">${A(x.valeur)}</p><div class="duo gj2"><div><small>Aujourd’hui</small><b>${G(x.jour)}</b></div><div><small>Depuis le départ</small><b class="${g < 0 ? 'moins' : 'plus'}">${pc(g / x.somme)}</b></div></div>
+      ${jauge(S, k, x)}${ordres(S, 3, x.mvts)}<button data-a="essai_neuf" style="margin-top:12px" ${attente ? 'disabled' : ''}>Recommencer</button>`;
   }
   /* Pour l'assistant : des faits, jamais un conseil. */
   function faits(S) {
     const g = S.grille, c = S.reel;
-    return `LA GRILLE (vrais euros) : ${c.actif ? 'allumée' : 'éteinte'}${c.raison && !c.actif ? ` (${c.raison})` : ''}. Départ ${A(c.somme)}, maintenant ${A(c.valeur)}, écart ${A(c.valeur - c.somme)}. ${c.nb} ventes, ${c.gagnants} gagnantes. ${Object.keys(g.cases).map(k => { const x = g.cases[k], v = g.votes[k]; return `${nom(k)} : ${x.niveaux.length ? `grille ouverte, ${x.etages.filter(e => e.plein).length} étages achetés sur ${x.etages.length}, de ${court(x.niveaux[0])} à ${court(x.niveaux.at(-1))} euros` : 'grille fermée'}${v?.n != null ? `, vote ${v.n} sur 3 (${v.n >= g.oui ? 'oui' : 'non'})` : ''}.`; }).join(' ')} Derniers ordres : ${g.mvts.slice(0, 4).map(m => `${m[2]} ${nom(m[1])} à ${court(m[3])} euros`).join(' ; ') || 'aucun'}. Somme minimum : ${N(Math.ceil(g.minimum), 0)} euros.`;
+    return `LA GRILLE (vrais euros) : ${c.actif ? 'allumée' : 'éteinte'}${c.raison && !c.actif ? ` (${c.raison})` : ''}. Départ ${A(c.somme)}, maintenant ${A(c.valeur)}, écart ${A(c.valeur - c.somme)}. ${c.nb} ventes, ${c.gagnants} gagnantes. ${Object.keys(g.cases).map(k => { const x = g.cases[k], v = g.votes[k]; return `${nom(k)} : ${x.niveaux.length ? `grille ouverte, ${x.etages.filter(e => e.plein).length} étages achetés sur ${x.etages.length}, de ${court(x.niveaux[0])} à ${court(x.niveaux.at(-1))} euros` : 'grille fermée'}${v?.n != null ? `, vote ${v.n} sur 3 (${v.n >= g.oui ? 'oui' : 'non'})` : ''}.`; }).join(' ')} Derniers ordres : ${g.mvts.slice(0, 4).map(m => `${m[2]} ${nom(m[1])} à ${court(m[3])} euros`).join(' ; ') || 'aucun'}. Somme minimum : ${N(Math.ceil(g.minimum), 0)} euros.${S.essai ? ` À PART, ${nom(S.essai.crypto)} en argent virtuel : ${A(S.essai.somme)} inventés au départ, ${A(S.essai.valeur)} maintenant, sans le vote.` : ''}`;
   }
-  return { nom, carte, ordres, choisir, faits, vote };
+  return { nom, carte, ordres, choisir, faits, vote, essai, mini };
 })();

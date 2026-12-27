@@ -60,3 +60,16 @@ nav strong{letter-spacing:-.03em;font-weight:700;font-size:22px}nav [aria-select
 #vue>.seg,#vue>.ct>.seg{justify-self:start;margin-bottom:14px}
 .ct .chips [aria-pressed=true] i{background:var(--fond)!important;opacity:.6}
 .ligne.entre>.seg{flex:none}.echelle+.duo+p{margin:14px 0}
+.virt{font-size:34px;font-weight:600;letter-spacing:-.03em;margin:10px 0 12px}.gj2{margin-bottom:20px}.gr-t .seg{flex-wrap:wrap}
+
+/* --- la jauge : où on est, en pourcentage --- */
+.jg{padding:20px 0 18px;border-bottom:1px solid var(--trait)}.jg:first-child{padding-top:26px}.jg .ligne{padding:0;border:0}.jg p{margin-top:12px}.jg-x{margin:12px 0 0}
+.jg-r{position:relative;height:6px;margin:46px 0 12px;background:var(--trait)}.jg-r i{position:absolute;display:block}
+.jg-f{top:0;height:100%;left:var(--g);width:var(--l);background:var(--texte)}.jg-d{top:-5px;height:16px;width:2px;margin-left:-1px;background:var(--doux)}
+.jg-i{top:-7px;left:var(--p);width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--texte);box-shadow:0 0 0 4px var(--fond)}
+.jg-b{position:absolute;bottom:18px;left:clamp(68px,var(--p),calc(100% - 68px));transform:translateX(-50%);white-space:nowrap;padding:3px 9px;border-radius:2px;background:var(--texte);color:var(--fond);font-size:14px;font-variant-numeric:tabular-nums}
+.jg-l{position:relative;display:flex;justify-content:space-between;min-height:20px}.jg-m{position:absolute;transform:translateX(-50%)}
+.jg-s{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.jg-s small{display:block;color:var(--doux);font-size:13px;line-height:1.35}.jg-s b{font-size:18px;font-variant-numeric:tabular-nums}.jg-s>:last-child{text-align:right}
+.jg-plus{margin:4px 0 18px}.jg-plus>summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;font-weight:600}.jg-plus>summary::-webkit-details-marker{display:none}.jg-plus>summary::after{content:'';width:8px;height:8px;border:solid var(--texte);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-3px,-3px);transition:transform .2s}.jg-plus[open]>summary::after{transform:rotate(225deg) translate(-3px,-3px)}.jg-plus .gr-t{margin-top:8px}
+.jg-i,.jg-b{animation:jgva 1s cubic-bezier(.3,0,.1,1)}@keyframes jgva{from{left:var(--a)}}.jg-f{animation:jgpl 1s cubic-bezier(.3,0,.1,1)}@keyframes jgpl{from{left:var(--g0);width:var(--l0)}}
+@media(prefers-reduced-motion:reduce){.jg-i,.jg-b,.jg-f{animation:none}}

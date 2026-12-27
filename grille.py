@@ -1,4 +1,4 @@
-"""La grille : Bitcoin et Ether, en vrai argent, avec des ordres qui attendent jour et nuit chez Revolut X.
+"""La grille : Bitcoin, Ether et d'autres cryptos au choix, avec des ordres qui attendent jour et nuit chez Revolut X.
 
 Mêmes règles que « labo_grille.py » : une zone de ± 35 % autour du prix, coupée en étages de 4 %. Chaque étage achète à son prix
 et revend un étage plus haut. La grille d'une crypto n'est ouverte que si au moins deux moyennes sur trois (50, 100 et 200 jours)
@@ -16,8 +16,10 @@ from compte import FINIS, GLISSE_MAX, JOUR, ROUND_UP, _arrondi, _id, _txt, eu, f
 from prive import Refus
 from revolutx import ErreurAPI
 
-CRYPTOS = ("BTC", "ETH")
-NOMS = {"BTC": "Bitcoin", "ETH": "Ether"}
+CRYPTOS = ("BTC", "ETH")   # au départ
+# Les autres sont au choix : la grille, testée sur leur passé (`labo_grille.candidates`), a gagné au début et à la fin, avec une pire baisse sous 50 %.
+POSSIBLES = {"BTC": "Bitcoin", "ETH": "Ether"}
+NOMS = {**POSSIBLES, "PEPE": "Pepe"}
 ZONE, PAS = 0.35, 0.04
 N = round(ZONE / PAS)      # étages au-dessus du départ, et autant en dessous
 MINI = 0.10                # € : plus petit ordre accepté par Revolut X
@@ -30,9 +32,9 @@ def _case(cash):
     return {"cash": cash, "etat": "repos", "motif": "", "attend": "", "n": 0, "nv": 0, "niv": [], "mise": 0.0, "et": [], "bid": 0.0, "depart": None, "vente": None, "debut": None, "avant": cash}
 
 
-def neuve(somme, now, partie=0):
+def neuve(somme, now, partie=0, cryptos=CRYPTOS):
     return {"actif": False, "raison": "", "expire": None, "rappel": False, "somme": somme, "debut": now, "partie": partie, "trades": [], "mvts": [], "courbe": [[now, somme]],
-            "ordres": 0, "votes": {"jour": 0}, "cases": {k: _case(somme / len(CRYPTOS)) for k in CRYPTOS}}
+            "ordres": 0, "votes": {}, "cases": {k: _case(somme / len(cryptos)) for k in cryptos}}
 
 
 def complete(b, jour):
@@ -54,10 +56,13 @@ def voter(b):
 class Grille:
     nom = "La grille"
 
-    def __init__(self, e, reglages, courtier, noter, prevenir, enregistrer, taker=0.09):
-        self.e, self.r, self.c, self.taker = e, reglages, courtier, taker
+    def __init__(self, e, reglages, courtier, noter, prevenir, enregistrer, taker=0.09, vote=True):
+        """`vote` faux : la grille joue tout le temps, sans regarder la tendance (essai en argent virtuel seulement)."""
+        self.e, self.r, self.c, self.taker, self.vote = e, reglages, courtier, taker, vote
+        if "jour" in e["votes"]:  # première version : un seul jour pour toutes
+            e["votes"] = {}
         self.noter, self.prevenir, self.enregistrer = noter, prevenir, enregistrer
-        self.faits = []
+        self.faits, self.bids = [], {k: c["bid"] for k, c in e["cases"].items()}
 
     # ------------------------------------------------------------ état
     def valeur_case(self, c):
@@ -71,20 +76,29 @@ class Grille:
         return [k for k, c in self.e["cases"].items() if c["etat"] != "repos"]
 
     def oui(self, k):
-        return self.e["votes"].get(k, {}).get("n", 0) >= OUI
+        return not self.vote or self.e["votes"].get(k, {}).get("n", 0) >= OUI
 
     def plancher(self, k, i):
-        """Plus petit ordre accepté pour cette crypto, en euros. Le minimum en crypto pèse surtout sur l'étage le plus haut."""
-        return max(MINI, i.get("min_devise") or 0, (i.get("min") or 0) * self.e["cases"][k]["bid"] * (1 + PAS) ** N)
+        """Plus petit ordre accepté pour cette crypto, en euros. Le minimum et l'arrondi en crypto pèsent surtout sur l'étage le plus haut."""
+        haut = self.bids.get(k, 0) * (1 + PAS) ** N
+        return max(MINI, i.get("min_devise") or 0, (i.get("min") or 0) * haut) + float(i.get("pas") or 0) * haut
 
-    def minimum(self, infos=None):
-        """Somme la plus petite possible : un ordre minimum par étage, avec un peu de marge."""
-        return max(self.plancher(k, (infos or {}).get(f"{k}-EUR", {})) for k in self.e["cases"]) * 1.03 * 2 * N * len(CRYPTOS)
+    def minimum(self, infos=None, cryptos=None):
+        """Somme la plus petite possible : un ordre minimum par étage, avec un peu de marge. L'argent est partagé à parts égales."""
+        l = cryptos or list(self.e["cases"])
+        return max(self.plancher(k, (infos or {}).get(f"{k}-EUR", {})) for k in l) * 1.03 * 2 * N * len(l)
+
+    def choisir(self, cryptos, somme=None):
+        """Grille éteinte seulement : change les cryptos, ou la somme si elle n'a encore jamais joué."""
+        e, total = self.e, self.valeur() if somme is None or self.e["trades"] else somme
+        if somme is not None and not e["trades"]:
+            e.update(somme=somme, courbe=[[e["courbe"][0][0], somme]])
+        e["cases"] = {k: {**_case(total / len(cryptos)), **{x: e["cases"][k][x] for x in ("n", "nv", "bid") if k in e["cases"]}} for k in cryptos}
 
     def allumer(self, somme, now, duree):
         e = self.e
         e.update(actif=True, raison="", expire=now + duree * JOUR, rappel=False, somme=somme, debut=now, partie=e["partie"] + 1, courbe=[[now, somme]])
-        e["cases"] = {k: {**_case(somme / len(CRYPTOS)), "bid": c["bid"], "n": c["n"], "nv": c["nv"]} for k, c in e["cases"].items()}
+        e["cases"] = {k: {**_case(somme / len(e["cases"])), "bid": c["bid"], "n": c["n"], "nv": c["nv"]} for k, c in e["cases"].items()}
 
     def arreter(self, raison):
         """N'achète plus. Ce qui est ouvert est annulé et vendu au même passage."""
@@ -93,28 +107,32 @@ class Grille:
             self.noter(f"Grille arrêtée : {raison}", "alerte")
 
     def prix_du_moment(self, prix):
+        self.bids = {p.split("-")[0]: t["bid"] for p, t in prix.items()}
         for k, c in self.e["cases"].items():
             if f"{k}-EUR" in prix:
                 c["bid"] = prix[f"{k}-EUR"]["bid"]
 
     # ------------------------------------------------------------ vote, une fois par jour
     def decider(self, now, lire_jours):
-        v, jour = self.e["votes"], now // JOUR
-        if v["jour"] == jour:
-            return
-        neuf = {}
-        for k in CRYPTOS:
-            b = lire_jours(k)
+        """Chaque crypto vote pour elle-même. S'il manque un jour à l'une, elle garde son vote d'avant et les autres continuent."""
+        v, jour, souci = self.e["votes"], now // JOUR, None
+        for k in self.e["cases"]:
+            if v.get(k, {}).get("jour") == jour:
+                continue
+            try:
+                b = lire_jours(k)
+            except Exception as err:
+                souci = souci or err
+                continue
             if not complete(b, jour):
-                return  # il manque un jour : on garde le vote d'avant et on réessaie au prochain passage
-            neuf[k] = voter(b)
-        for k in CRYPTOS:
-            avant = v.get(k, {}).get("n")
-            if avant is None or (avant >= OUI) != (neuf[k]["n"] >= OUI):
-                self.noter(f"Vote {NOMS[k]} : {neuf[k]['n']} sur 3, {'oui' if neuf[k]['n'] >= OUI else 'non'}")
-                if avant is not None and neuf[k]["n"] >= OUI and self.e["actif"]:
+                continue
+            avant, v[k] = v.get(k, {}).get("n"), {"jour": jour, **voter(b)}
+            if avant is None or (avant >= OUI) != (v[k]["n"] >= OUI):
+                self.noter(f"Vote {NOMS[k]} : {v[k]['n']} sur 3, {'oui' if v[k]['n'] >= OUI else 'non'}")
+                if avant is not None and v[k]["n"] >= OUI and self.e["actif"]:
                     self.prevenir(f"Le vote passe à oui pour {NOMS[k]}", "J'ouvre sa grille.", paire=f"{k}-EUR")
-        self.e["votes"] = {"jour": jour, **neuf}
+        if souci:
+            raise souci
 
     # ------------------------------------------------------------ un passage
     def passer(self, now, prix, prix_t, infos, lire_jours):
@@ -122,7 +140,8 @@ class Grille:
         e, souci, self.faits = self.e, None, []
         self.prix_du_moment(prix)
         try:
-            self.decider(now, lire_jours)
+            if self.vote:
+                self.decider(now, lire_jours)
         except Exception as err:
             souci = err
         if e["actif"] and e["expire"] and now >= e["expire"]:
@@ -131,7 +150,7 @@ class Grille:
             e["rappel"] = True
             self.prevenir("La grille s'éteint dans 5 jours", "Ce jour-là, tout sera vendu. Ouvre ACTI pour prolonger si tu veux continuer.")
         for tour in range(2):
-            for k in CRYPTOS:
+            for k in list(e["cases"]):
                 try:
                     self._passer_case(k, now, prix, prix_t, infos)
                 except Exception as err:
@@ -180,17 +199,17 @@ class Grille:
     # ------------------------------------------------------------ ouvrir
     def _ouvrir(self, k, c, paire, i, t, prix_t, now):
         e = self.e
-        if e["votes"]["jour"] != now // JOUR:
+        if self.vote and e["votes"].get(k, {}).get("jour") != now // JOUR:
             c["attend"] = "Vote du jour pas encore lu"
             return
         c["attend"] = garde.refus(t, now, prix_t) or ""
         if c["attend"]:
             return
         libres = [x for x in e["cases"].values() if x["etat"] == "repos"]
-        if len(libres) == len(CRYPTOS):  # rien d'ouvert : on repart à parts égales, comme dans le test
+        if len(libres) == len(e["cases"]):  # rien d'ouvert : on repart à parts égales, comme dans le test
             total = sum(x["cash"] for x in libres)
             for x in libres:
-                x["cash"] = total / len(CRYPTOS)
+                x["cash"] = total / len(libres)
         c["mise"] = c["cash"] / (2 * N)
         if c["mise"] < self.plancher(k, i) * 1.01:
             c["attend"] = f"Somme trop petite : il faut {fr(self.plancher(k, i) * 1.03 * 2 * N)} € par crypto"
@@ -416,7 +435,7 @@ class Grille:
     # ------------------------------------------------------------ prévenir, une fois par passage et par crypto
     def _raconter(self):
         s = lambda n, m: f"{n} {m}{'s' if n > 1 else ''}"
-        for k in CRYPTOS:
+        for k in self.e["cases"]:
             l = [(f, v) for x, f, v in self.faits if x == k]
             if not l:
                 continue
@@ -440,4 +459,5 @@ class Grille:
         for k, c in e["cases"].items():
             cases[k] = {"etat": c["etat"], "attend": c["attend"], "motif": c["motif"], "bid": c["bid"], "valeur": self.valeur_case(c), "debut": c["debut"], "gain": self.valeur_case(c) - c["avant"] if c["et"] else None,
                         "niveaux": [float(f"{x:.7g}") for x in c["niv"]], "etages": [{"plein": x["q"] > 0, "ordre": x["ordre"]["sens"] if x["ordre"] and x["ordre"]["id"] else None} for x in c["et"]]}
-        return {"cases": cases, "votes": e["votes"], "oui": OUI, "n": N, "pas": 100 * PAS, "zone": 100 * ZONE, "mvts": e["mvts"][::-1][:80], "ordres": e["ordres"], "minimum": self.minimum(infos)}
+        return {"cases": cases, "votes": e["votes"], "oui": OUI, "n": N, "pas": 100 * PAS, "zone": 100 * ZONE, "mvts": e["mvts"][::-1][:80], "ordres": e["ordres"], "minimum": self.minimum(infos), "noms": NOMS,
+                "possibles": {k: self.plancher(k, (infos or {}).get(f"{k}-EUR", {})) * 1.03 * 2 * N for k in POSSIBLES if not infos or f"{k}-EUR" in infos} if self.vote else {}}

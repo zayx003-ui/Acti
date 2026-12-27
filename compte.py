@@ -51,7 +51,7 @@ def _id(*morceaux):
 
 class RevolutXReel:
     """Courtier réel. Chaque ordre porte un identifiant prévisible : on peut toujours le retrouver."""
-    reel = True
+    reel, plafond = True, PLAFOND
 
     def __init__(self, prive, devise="EUR", attendre=time.sleep):
         self.p, self.devise, self.attendre = prive, devise, attendre
@@ -111,7 +111,7 @@ class RevolutXReel:
 
     # --- interface commune
     def acheter(self, cid, paire, q, prix_max, infos):
-        if float(q) * float(prix_max) > PLAFOND:
+        if float(q) * float(prix_max) > self.plafond:
             raise ErreurAPI("Montant au-dessus du plafond de sécurité")
         libre = self.p.soldes().get(self.devise, {}).get("libre", 0)
         if libre < float(q) * float(prix_max):

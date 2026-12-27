@@ -9,7 +9,7 @@ LA GRILLE (vrais euros) : allumée. Départ 10,00 €, maintenant 10,13 €, éc
 Solde Revolut X : 12,54 €, dont 2,63 € libres.
 Réglages : somme confiée à la grille 10,00 €, arrêt si perte totale de 25 %. Limites : 50 € maximum, extinction automatique après 100 jours.
 Fonctionnement : la zone est coupée en 18 étages de 4 %. Chaque étage achète à son prix et revend un étage plus haut ; les ordres attendent chez Revolut X. Une fois par jour, trois moyennes votent : au moins deux oui pour ouvrir, sinon tout est vendu.
-Il n'y a plus de simulation ni d'argent inventé dans l'application.
+À PART, Pepe en argent virtuel : 100,00 € inventés au départ, 98,40 € maintenant, sans le vote.
 Où aller : somme et réglages = Réglages ; allumer, ou arrêter et tout vendre = Accueil ; étages sur la courbe = Plus, Graphiques.
 CRYPTOS favorites (prix, variation sur 24 h, note technique sur 100, avis) :
 BTC : 54 433 €, -1,2 %, note 48. Frein : prix sous sa moyenne longue.

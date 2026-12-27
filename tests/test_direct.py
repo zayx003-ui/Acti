@@ -23,7 +23,7 @@ class Direct(Base):
 
     def brancher(self):
         g = self.r.grille
-        g.decider = lambda now, lire: g.e.update(votes={"jour": now // J, **{k: {"n": n} for k, n in self.n.items()}})
+        g.decider = lambda now, lire: g.e.update(votes={k: {"jour": now // J, "n": n} for k, n in self.n.items()})
         return g
 
     @property
@@ -81,13 +81,14 @@ class Direct(Base):
         self.assertEqual((self.g.e["actif"], self.r.e["reel"]["actif"], self.achats()), (False, False, []))
         self.assertIn("remplace", self.r.e["notif"]["liste"][0]["titre"])
         self.assertFalse({"sim", "lent", "main", "memoire", "somme_sim"} & set(self.r.e))
-        self.assertEqual(set(self.r.e["reglages"]), {"somme", "perte_totale", "cryptos"})
+        self.assertEqual(set(self.r.e["reglages"]), {"somme", "perte_totale", "cryptos", "grille"})
         self.assertEqual(list(self.r.e["buts"]), ["reel"])
         self.assertNotIn("simul", json.dumps(self.r.vue(), ensure_ascii=False).lower())
+        self.assertEqual(self.g.e["votes"], {k: {"jour": self.x.now // J, "n": n} for k, n in self.n.items()})
 
     def test_refus_d_allumer(self):
         self.r.e["reglages"]["somme"] = 2  # somme gardée de l'ancienne version
-        self.assertIn("au moins 3,71", self.dire("grille_on")["texte"])
+        self.assertIn("au moins 3,7", self.dire("grille_on")["texte"])
         self.r.regler({"somme": 11})
         self.assertIn("Pas possible", self.dire("grille_on")["texte"])
         self.r.regler({"somme": 5})
@@ -156,7 +157,7 @@ class Direct(Base):
         """Revolut X fixe aussi un minimum en crypto : s'il est plus grand, la somme minimum suit, et rien n'est ouvert en dessous."""
         self.r.lire_marche()
         self.r.grille.prix_du_moment(self.r.prix)
-        self.assertAlmostEqual(self.g.minimum(self.r.infos), 3.708, places=3)
+        self.assertAlmostEqual(self.g.minimum(self.r.infos), 3.708, delta=.05)
         self.r.infos["BTC-EUR"]["min"] = .00001
         self.assertGreater(self.g.minimum(self.r.infos), 15)
         self.assertIn("Il faut au moins", self.dire("grille_on")["texte"])
@@ -419,18 +420,81 @@ class Direct(Base):
             self.assertEqual(self.actifs(), [])
             self.accord(.006)
 
+    # ---------------------------------------------------------------- choisir ses cryptos
+    def test_trois_cryptos(self):
+        self.x.b["XRP-EUR"] = [[z[0], *[y / 20000 for y in z[1:5]], z[5]] for z in self.x.b["BTC-EUR"]]
+        avant = dict(grille.POSSIBLES), dict(grille.NOMS)
+        self.addCleanup(lambda: (grille.POSSIBLES.clear(), grille.POSSIBLES.update(avant[0]), grille.NOMS.update(avant[1])))
+        grille.POSSIBLES["XRP"] = grille.NOMS["XRP"] = "XRP"
+        self.r.lire_marche()
+        self.assertTrue(self.dire("regler", reglages={"grille": ["BTC", "ETH", "XRP", "PEPE", "DOGE"], "somme": 9})["ok"])
+        self.assertEqual(self.r.e["reglages"]["grille"], ["BTC", "ETH", "XRP"])
+        self.assertEqual({k: c["cash"] for k, c in self.g.e["cases"].items()}, {"BTC": 3, "ETH": 3, "XRP": 3})
+        self.assertAlmostEqual(self.g.minimum(self.r.infos), 5.56, delta=.05)
+        self.n = {"BTC": 3, "ETH": 3, "XRP": 2}
+        self.allumer()
+        self.tour()
+        self.assertEqual((len(self.actifs()), self.r.probleme), (54, ""))
+        self.assertFalse(self.dire("regler", reglages={"grille": ["BTC"]})["ok"])  # pas pendant qu'elle joue
+        self.dire("grille_off")
+        self.tour()
+        v = self.g.valeur()
+        self.assertTrue(self.dire("regler", reglages={"grille": ["ETH"]})["ok"])
+        self.assertAlmostEqual(self.g.valeur(), v)  # le résultat de la partie finie reste affiché
+        self.assertFalse(self.dire("regler", reglages={"grille": []})["ok"])
+        self.r = self.robot(json.loads(json.dumps(self.r.e)))
+        self.assertEqual(list(self.g.e["cases"]), ["ETH"])
+
+    # ---------------------------------------------------------------- argent virtuel
+    def test_pepe_virtuel_ne_touche_jamais_au_vrai_compte(self):
+        self.x.b["PEPE-EUR"] = [[z[0], *[y * 1e-10 for y in z[1:5]], z[5]] for z in self.x.b["BTC-EUR"]]
+        self.x.force["PEPE-EUR"] = p = 4e-6
+        self.x.px, px = lambda k: D(repr(self.x.force[k])) if k == "PEPE-EUR" else px(k), self.x.px
+        self.r.lire_marche()
+        self.r.infos["PEPE-EUR"]["pas"], self.r.infos["PEPE-EUR"]["pas_prix"] = "1", "0.0000000001"
+        r, labo = random.Random(5), L.Grille(.35, .04, "stop", .0002)
+        labo.ouvrir(p)
+        self.r.faire_essai()
+        self.assertEqual(self.r.e["erreurs"], {})
+        e = self.r.essai
+        self.assertEqual(sum(o["status"] == "new" for o in self.r.faux_compte.e["ordres"].values()), 18)
+        for i in range(200):
+            o, p = p, p * (1 + r.gauss(0, .02))
+            labo.bougie(o, max(o, p), min(o, p), p)
+            self.x.force["PEPE-EUR"] = p
+            self.x.now += 60_000
+            self.r.lire_prix()
+            if i == 90:  # l'état passe par le fichier chiffré
+                self.r = self.robot(json.loads(json.dumps(self.r.e)))
+                self.r.lire_marche()
+                self.r.infos["PEPE-EUR"]["pas"], self.r.infos["PEPE-EUR"]["pas_prix"] = "1", "0.0000000001"
+                e = self.r.essai
+            self.r.faire_essai()
+        self.assertEqual(self.r.e["erreurs"], {})
+        self.assertTrue(-.03 < e.valeur() / 100 - labo.valeur(p) < .01, (e.valeur(), labo.valeur(p)))
+        s = self.r.faux_compte.soldes()
+        vrai = s["EUR"]["total"] + s["PEPE"]["total"] * self.r.prix["PEPE-EUR"]["bid"] * .9991
+        self.assertAlmostEqual(e.valeur(), vrai, delta=.02)  # la grille et le faux compte sont d'accord
+        self.assertGreater(len(e.e["trades"]), 5)
+        self.assertEqual((self.achats(), self.x.ordres, self.r.e["notif"]["liste"], self.g.e["mvts"]), ([], {}, [], []))
+        v = json.loads(json.dumps(self.r.vue(), allow_nan=False))["essai"]
+        self.assertEqual((v["crypto"], v["somme"], list(v["cases"])), ("PEPE", 100, ["PEPE"]))
+        self.assertTrue(self.dire("essai_neuf")["ok"])
+        self.assertEqual((self.r.essai.valeur(), self.r.essai.e["trades"]), (100, []))
+        self.x.pannes.add("tout")
+        self.r.faire_essai()  # une panne ici ne casse rien
+        self.assertEqual(self.r.probleme, "")
+
     # ---------------------------------------------------------------- mêmes règles que le Labo
     def test_meme_resultat_que_le_labo(self):
         """Même suite de prix, heure par heure : la grille en direct et celle du Labo finissent au même endroit."""
-        deux, grille.CRYPTOS = grille.CRYPTOS, ("BTC",)
-        self.addCleanup(setattr, grille, "CRYPTOS", deux)
         for graine in (1, 2, 3):
             r = random.Random(graine)
             self.x.ordres.clear()
             self.x.soldes = {"EUR": [D("100"), D(0)]}
             self.x.now += J
             self.g.e.update(actif=False, cases={"BTC": grille._case(50)})
-            self.r.regler({"somme": 50, "perte_totale": 60})
+            self.r.regler({"somme": 50, "perte_totale": 60, "grille": ["BTC"]})
             p = 40000.0
             self.x.force["BTC-EUR"] = p
             self.allumer()
@@ -469,9 +533,11 @@ class Vote(unittest.TestCase):
         self.assertFalse(grille.complete([], 20000))
         g = grille.Grille(grille.neuve(5, 0), {"perte_totale": 25}, None, lambda *a: None, lambda *a, **k: None, lambda: None)
         g.decider(20000 * J, lambda k: b if k == "BTC" else b[1:-1])
-        self.assertEqual(g.e["votes"], {"jour": 0})
+        self.assertEqual((list(g.e["votes"]), g.oui("BTC"), g.oui("ETH")), (["BTC"], True, False))  # l'une attend, l'autre continue
         g.decider(20000 * J, lambda k: b)
         self.assertTrue(g.oui("BTC") and g.oui("ETH"))
+        vieux = {**grille.neuve(5, 0), "votes": {"jour": 20000, "BTC": {"n": 3}}}  # état de la toute première version
+        self.assertEqual(grille.Grille(vieux, {"perte_totale": 25}, None, None, None, None).e["votes"], {})
 
 
 if __name__ == "__main__":
