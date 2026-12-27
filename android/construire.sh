@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/3[45]* | sort -V | tail -1)
 PLAT=$(ls -d "$ANDROID_HOME"/platforms/android-3[45]* | sort -V | tail -1)/android.jar
 rm -rf sortie && mkdir -p sortie/classes sortie/gen
+for f in ../logos/*.png; do cp "$f" "res/drawable-nodpi/lg_$(basename "$f")"; done  # les mêmes logos que la page
 "$BT/aapt2" compile --dir res -o sortie/res.zip
 "$BT/aapt2" link -I "$PLAT" --manifest AndroidManifest.xml --java sortie/gen --version-code "$3" --version-name "2.$3" -o sortie/brut.apk sortie/res.zip
 javac -Xlint:-options -source 11 -target 11 -classpath "$PLAT" -d sortie/classes $(find src sortie/gen -name '*.java')

@@ -93,6 +93,16 @@ class Nouvelles extends ContextWrapper {
         nm.createNotificationChannel(new NotificationChannel("panne", "Le bot ne tourne plus", NotificationManager.IMPORTANCE_DEFAULT));
     }
 
+    /** Logo d'une crypto, préparé à la construction de l'appli (dossier logos/). 0 : pas de logo. */
+    static int logo(Context c, String k) {
+        return k == null || !k.matches("[A-Z0-9]{2,10}") ? 0 : c.getResources().getIdentifier("lg_" + k.toLowerCase(java.util.Locale.ROOT), "drawable", c.getPackageName());
+    }
+
+    static android.graphics.drawable.Icon image(Context c, String k) {
+        int n = logo(c, k);
+        return n == 0 ? null : android.graphics.drawable.Icon.createWithResource(c, n);
+    }
+
     private static String choix(JSONObject m) {
         if (m.optBoolean("urgent")) return "s2_urgent";
         if (m.optBoolean("muet")) return "s2_muet";
@@ -211,7 +221,8 @@ class Nouvelles extends ContextWrapper {
                     style = new Notification.BigPictureStyle().bigPicture(image(c2, texte));
                 } catch (Exception e) { /* le texte suffit */ }
             }
-            nm.notify(n, new Notification.Builder(this, choix(m)).setSmallIcon(R.drawable.notif).setContentTitle(m.getString("titre"))
+            nm.notify(n, new Notification.Builder(this, choix(m)).setSmallIcon(R.drawable.notif).setContentTitle(m.getString("titre")).setLargeIcon(image(this, m.isNull("k") ? null : m.optString("k")))
+                    .setGroup(m.isNull("k") ? "acti" : "crypto-" + m.optString("k"))
                     .setContentText(texte).setStyle(style)
                     .setWhen(m.getLong("t")).setShowWhen(true).setVisibility(Notification.VISIBILITY_PRIVATE)
                     .setContentIntent(ouvrir).setAutoCancel(true).build());
