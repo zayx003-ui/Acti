@@ -5,13 +5,13 @@ import time
 import uuid
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
+import garde
 import strategie as S
+from garde import PLAFOND
 from prive import Incertain, Refus
 from revolutx import ErreurAPI
 
 HEURE, JOUR = S.HEURE, S.JOUR
-PLAFOND = 50.0        # € : le réel ne peut jamais engager plus, même par erreur de réglage
-ECART_INDICE = 0.005  # le stop de Revolut X suit un prix indice : on exige qu'il soit proche
 GLISSE_MAX = 0.003    # prix d'achat au pire 0,3 % au-dessus du meilleur vendeur
 FINIS = {"filled", "cancelled", "rejected", "replaced"}
 
@@ -337,23 +337,7 @@ class Compte:
 
     def interdits(self, now):
         """Pourquoi le bot n'a pas le droit d'acheter maintenant."""
-        e, r, tr = self.e, [], self._trades()
-        if not e["actif"]:
-            r.append(e["raison"] or "Éteint")
-        if e["position"] or e["intention"]:
-            r.append("Une position est déjà ouverte")
-        if sum(t["entree"] >= now - now % JOUR for t in tr) >= self.r["trades_jour"]:
-            r.append("Nombre de trades du jour atteint")
-        limite = self.r.get("perte_jour")
-        if limite:
-            jour = sum(t["pnl"] for t in tr if t["sortie"] >= now - now % JOUR)
-            if jour <= -e["somme"] * limite / 100:
-                r.append("Limite de perte du jour atteinte")
-        if tr and tr[-1]["pnl"] < 0:
-            n = next((i for i, t in enumerate(reversed(tr)) if t["pnl"] >= 0), len(tr))
-            if now - tr[-1]["sortie"] < (24 if n >= 4 else 6) * HEURE:
-                r.append(f"Repos après {n} perte{'s' if n > 1 else ''}")
-        return r
+        return garde.interdits(self.e, self.r, self._trades(), now)
 
     # --- vie d'une position
     def surveiller(self, now, prix, infos):
@@ -390,18 +374,13 @@ class Compte:
         if len(c) > 3000:  # garde la forme de la courbe sans grossir sans fin
             self.e["courbe"] = c[:1500:2] + c[1500:]
 
-    def acheter(self, d, prix, infos, now):
+    def acheter(self, d, prix, infos, now, vu=None):
         """Renvoie None si l'achat est fait et protégé, sinon la raison du refus."""
         e, paire = self.e, d["paire"]
         i, t = {**infos[paire], "now": now}, prix[paire]
-        milieu = (t["bid"] + t["ask"]) / 2
-        if self.c.reel:
-            if not t.get("indice"):
-                return "Prix indice absent : le stop de Revolut X ne serait pas fiable"
-            if abs(t["indice"] / milieu - 1) > ECART_INDICE:
-                return "Prix Revolut X trop éloigné du marché mondial"
-        if t["ask"] > d["prix"] * (1 + 0.5 * d["indicateurs"]["atr_pct"] / 100):
-            return "Le prix s'est déjà trop éloigné du signal"
+        non = garde.refus(d, t, self.c.reel, now, vu)  # le dernier mot, juste avant l'ordre
+        if non:
+            return non
         budget = (min(self.valeur(), PLAFOND) if self.c.reel else self.valeur()) * self.r["part"] / 100
         if self.c.reel:
             budget = min(budget, self.c.p.soldes().get(self.c.devise, {}).get("libre", 0))
@@ -411,7 +390,7 @@ class Compte:
             return "Somme trop petite pour cette crypto"
         e["intention"] = {"id": _id(self.nom, e["partie"], paire, d["bougie"]), "t": now, "paire": paire,
                           "stop_rel": d["stop_rel"], "objectif_rel": d["objectif_rel"], "strategie": d["strategie"],
-                          "score": d["score"], "pour": d["pour"]}
+                          "score": d["score"], "pour": d["pour"], "prevu": t["ask"], "version": S.VERSION}
         try:
             self.enregistrer()  # l'intention est sauvegardée AVANT l'ordre
         except Exception:
@@ -420,10 +399,13 @@ class Compte:
         try:
             a = self.c.acheter(e["intention"]["id"], paire, q, prix_max, i)
         except Incertain:
+            e["incident"] = now
             self.noter(f"{self.nom} : réponse incertaine pour {paire}, je vérifie avant tout nouvel achat", "alerte")
             return "Réponse incertaine de Revolut X"
-        except ErreurAPI:
+        except ErreurAPI as err:
             e["intention"] = None
+            if isinstance(err, Refus):
+                e["incident"] = now
             raise
         if not a:
             e["intention"] = None
@@ -447,7 +429,8 @@ class Compte:
             "id": n["id"], "paire": n["paire"], "strategie": n["strategie"], "score": n["score"], "pour": n["pour"],
             "entree": n["t"], "quantite": a["quantite"], "paye": a["paye"], "frais": a["frais"], "entree_prix": a["prix"],
             "dernier": a["prix"], "stop": a["prix"] * (1 - n["stop_rel"]), "objectif": a["prix"] * (1 + n["objectif_rel"]),
-            "taux": a["frais"] / a["paye"] if a["paye"] else 0, "protection": None, "protections": [], "ventes": []}
+            "taux": a["frais"] / a["paye"] if a["paye"] else 0, "protection": None, "protections": [], "ventes": [],
+            "prevu": n.get("prevu"), "version": n.get("version")}
         e["intention"] = None
         e["vu"] = i["now"]
         self.noter(f"{self.nom} : ACHAT {p['paire']}, {p['paye']:.2f} € à {p['entree_prix']:.6g}", "trade")
@@ -462,6 +445,7 @@ class Compte:
             p["protection"] = self.c.proteger(p, i)
             return True
         except ErreurAPI as err:
+            self.e["incident"] = i["now"]
             self.noter(f"{self.nom} : stop non confirmé ({err}). Je revends par sécurité.", "alerte")
             self.vendre("Stop impossible à poser", i["now"], {p["paire"]: i})
             return False
@@ -483,13 +467,20 @@ class Compte:
                 except ErreurAPI:
                     self.noter(f"{self.nom} : {p['paire']} est SANS STOP. Vends-la dans l'appli Revolut X.", "alerte")
 
+    @staticmethod
+    def _glisse(p, v):
+        """Écart entre prix prévu et prix obtenu, en % (positif = moins bon que prévu) : [achat, vente]. None si inconnu."""
+        prevu = {"Stop-loss": p["stop"], "Objectif atteint": p["objectif"]}.get(v["motif"])
+        return [round(100 * (p["entree_prix"] / p["prevu"] - 1), 3) if p.get("prevu") else None,
+                round(100 * (1 - v["prix"] / prevu), 3) if prevu and v["prix"] else None]
+
     def _cloturer(self, v):
         e, p = self.e, self.e["position"]
         inconnu = v["recu"] is None
         recu = p["quantite"] * p["dernier"] if inconnu else v["recu"]
         t = {k: p[k] for k in ("id", "paire", "strategie", "score", "entree", "quantite", "paye", "entree_prix", "stop", "objectif", "pour")}
         t.update(sortie=v["t"], sortie_prix=v["prix"], recu=recu, pnl=recu - p["paye"], frais=p["frais"] + v["frais"],
-                 motif=v["motif"], estime=inconnu, partie=e["partie"])
+                 motif=v["motif"], estime=inconnu, partie=e["partie"], version=p.get("version"), glisse=self._glisse(p, v))
         e["trades"] = (e["trades"] + [t])[-500:]
         e["gagne"] += t["pnl"]
         e["position"] = None

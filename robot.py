@@ -26,7 +26,10 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 import actus
 import backtest as B
+import controle
+import garde
 import ia
+import memoire
 import strategie as S
 from compte import PLAFOND, Compte, RevolutXReel, Virtuel, eu, neuf, pc, px
 from prive import ComptePrive
@@ -100,6 +103,7 @@ class Robot:
             but = self.e.pop("but")
             self.e["buts"] = {k: {"montant": but["montant"], "t": but["atteint"].get(n)} for k, n in (("sim", "Simulation"), ("reel", "Réel"))} if but else {}
         self.prix, self.infos, self.series, self.probleme, self.dispo, self.brut = {}, {}, {}, "", {}, {}
+        self.prix_t = None
         sauver = lambda: enregistrer(self.e)
         self.prive = prive
         self.courtier_sim = Virtuel(client, self.e["taker"])
@@ -418,7 +422,7 @@ class Robot:
         ts, prix = self.client.prix(list(self.infos))
         if ts and abs(ts - self._horloge()) > 60_000:
             raise ErreurAPI("Prix périmés ou horloge décalée : aucun achat")
-        self.prix = {p: v for p, v in prix.items() if p in self.infos}
+        self.prix, self.prix_t = {p: v for p, v in prix.items() if p in self.infos}, self.now()
         if not self.prix:
             raise ErreurAPI("Aucun prix reçu")
 
@@ -465,17 +469,29 @@ class Robot:
         choix, cfg = [], self.cfg()
         for p in paires:
             t = self.prix.get(p)
+            douteux = controle.controler(self.brut.get(p), cible, t) if t else ["Prix actuel absent"]
+            self.e.setdefault("donnees", {})[p] = douteux
             if p not in self.series or not t:
                 d = {"decision": "BLOCKED", "score": 0, "strategie": None, "pour": [], "contre": [],
-                     "blocages": ["Données périmées ou absentes"], "indicateurs": {}}
+                     "blocages": douteux or ["Données périmées ou absentes"], "indicateurs": {}}
             else:
                 f = self.series[p]
                 spread = 100 * (t["ask"] - t["bid"]) / ((t["ask"] + t["bid"]) / 2)
                 d = S.decider(f, len(f["t"]) - 1, cfg, spread, btc["t1j"][-1] if btc else None)
                 d["prix"] = f["c"][-1]
+                if douteux:  # la note reste visible, mais aucun achat sur des prix douteux
+                    d["blocages"] = douteux + d["blocages"]
+                    if d["decision"] == "BUY":
+                        d["decision"] = "BLOCKED"
                 if d["decision"] == "BUY" and p.split("-")[0] not in self.e["reglages"]["cryptos"]:
                     d["decision"], d["blocages"] = "BLOCKED", ["Crypto que tu n'as pas choisie"]
             d.update(paire=p, bougie=cible)
+            if p in self.series and t:
+                try:  # mémoire seulement : ne doit jamais gêner une décision
+                    memoire.noter(self.e, d, cfg, spread)
+                    memoire.suivre(self.e, p, f, cfg)
+                except Exception as err:
+                    self.panne("Mémoire", err)
             self.e["decisions"][p] = d
             if d["decision"] == "BUY":
                 choix.append(d)
@@ -510,13 +526,16 @@ class Robot:
                 motif = ["Signal trop ancien"]
             if not motif:
                 try:
-                    r = c.acheter(d, self.prix, self.infos, now)
+                    r = c.acheter(d, self.prix, self.infos, now, self.prix_t)
                     motif = [r] if r else []
                 except Exception as err:  # un compte en panne ne doit pas bloquer l'autre
                     motif = [self.panne(c.nom, err)]
             if motif:
                 refus[c.nom] = motif[0]
         d["refus"] = refus
+        for m in self.e.get("memoire", [])[-60:]:  # ce que la Garde a répondu, au même moment
+            if m["id"] == f"{d['paire']}:{d['bougie']}":
+                m["refus"] = dict(refus)
 
     # ----------------------------------------------------------------- passage
     def passage(self):
@@ -718,6 +737,10 @@ class Robot:
         self.e["resume"] = {"t": self.now(), "texte": re.sub("[‹›]", "", " ".join(morceaux))}
         self.prevenir("📅 Ta semaine avec le bot", "\n".join(morceaux), "bilan")
 
+    def _donnees(self):
+        l = self.e.get("donnees", {})
+        return sum(not x for x in l.values()), len(l)
+
     # ------------------------------------------------------------------- page
     def vue(self):
         now = self.now()
@@ -735,7 +758,7 @@ class Robot:
                     "valeur": c.valeur(), "courbe": courbe[::pas] + courbe[-1:], "trades": e["trades"][::-1][:300],
                     "attente": c.interdits(now), "intention": bool(e["intention"]),
                     "btc0": e.get("btc0") if (e.get("btc0") or {}).get("partie") == e["partie"] else None,
-                    "jour": self._du_jour(c, minuit), "frais_tout": sum(t["frais"] for t in e["trades"]) + (e["position"] or {}).get("frais", 0),
+                    "garde": garde.etat(e, self.e["reglages"], tr, now, *self._donnees()), "jour": self._du_jour(c, minuit), "frais_tout": sum(t["frais"] for t in e["trades"]) + (e["position"] or {}).get("frais", 0),
                     "gains": sum(g), "pertes": sum(p), "nb": len(tr), "gagnants": len(g),
                     "frais": sum(t["frais"] for t in tr) + (e["position"] or {}).get("frais", 0)}
         return {"now": now, "erreur": self.probleme, "sim": compte(self.sim), "reel": compte(self.reel),
@@ -745,7 +768,8 @@ class Robot:
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p),
                             "h": self.e.get("courbes", {}).get(p), "sig": self.e.get("signaux", {}).get(p),
                             "att": self.e.get("attentes", {}).get(p)} for p in self.infos],
-                "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
+                "memoire": self.e.get("memoire", [])[-250:][::-1], "bilan_memoire": memoire.resume(self.e), "douteuses": {p: r for p, r in self.e.get("donnees", {}).items() if r},
+                "version": S.VERSION, "journal": self.e["journal"][:120], "test": self.e["test"], "commandes": self.e["commandes"],
                 "noms": S.NOMS, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
                 "buts": self.e.get("buts", {}), "somme_sim": self.e.get("somme_sim"), "sim_max": SIM_MAX, "duree": DUREE_REEL, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
@@ -838,6 +862,9 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
                                         ("api-key", "clé API inconnue ou inactive")) if mot in m), "raison non précisée")
         forme = "64 caractères, normal" if re.fullmatch(r"[A-Za-z0-9]{64}", cle) else f"format inattendu, {len(cle)} caractères au lieu de 64"
         etat_cle += f", {indice}. Clé API : {forme}"
+    if r.e.get("donnees"):  # prix publics : on peut l'écrire ici
+        bons, tout = r._donnees()
+        print(f"::notice::Prix contrôlés : {bons} cryptos sur {tout} utilisables. " + " ".join(f"{p.split('-')[0]} ({x[0]})" for p, x in r.e["donnees"].items() if x)[:700])
     r.envoyer_ntfy(os.environ.get("ACTI_NTFY", NTFY))
     print(f"::notice::Clé Revolut X : {etat_cle}")
     enregistrer(r.e)

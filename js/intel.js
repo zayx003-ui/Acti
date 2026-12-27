@@ -1,0 +1,95 @@
+/* Page Intelligence : marché, décisions, labo, protections. Lecture seule : rien ici ne peut acheter ni changer une règle. */
+window.INTEL = (() => {
+  const sy = p => p.split('-')[0], ong = [['m', 'Marché'], ['d', 'Décisions'], ['l', 'Labo'], ['p', 'Protections']];
+  let o = 'm', labo = null, combien = 12;
+  const lire = () => fetch('labo.json?' + Date.now()).then(r => r.ok ? r.json() : null).then(j => { labo = j || 0; if (window.PAGE?.ecran() === 'Intelligence') vue(1); }).catch(() => { labo = 0; });
+  setTimeout(lire, 1500);
+  const pct = (x, d = 1) => G(x, ' %', d), ligne = (a, b, c = '') => `<div class="ligne entre"><span>${a}${c ? `<br><span class="petit doux">${c}</span>` : ''}</span><b class="n">${b}</b></div>`;
+  const vide = t => `<p class="doux">${t}</p>`;
+
+  /* --- marché --- */
+  const tend = x => x.d?.indicateurs?.t1j;
+  function contexte(S) {
+    const b = S.marche.find(x => sy(x.paire) === 'BTC')?.d?.indicateurs, l = S.marche.map(tend).filter(x => x != null), n = k => l.filter(x => x === k).length;
+    if (!b || b.t1j == null) return null;
+    return { nom: b.t1j === 1 ? 'Hausse' : b.t1j === -1 ? 'Baisse' : 'Incertain', accord: b.t1j === b.t4h, haut: n(1), bas: n(-1), flou: n(0), tout: l.length, agite: b.agite };
+  }
+  function inhabituel(S) {
+    const r = [];
+    for (const x of S.marche) {
+      const i = x.d?.indicateurs, c = x.h?.c, h = c?.length > 2 && x.bid && c.at(-2) ? 100 * (x.bid / c.at(-2) - 1) : null; if (!i) continue; const f = [];
+      if (i.rvol >= 3) f.push([i.rvol / 3, `${N(i.rvol, 1)} fois plus d’échanges que d’habitude`]); if (i.agite >= 2) f.push([i.agite / 2, `${N(i.agite, 1)} fois plus agité que d’habitude`]); if (Math.abs(h) >= 4) f.push([Math.abs(h) / 4, `${h > 0 ? '+' : ''}${N(h, 1)} % en deux heures environ`]);
+      if (f.length) r.push({ x, f, k: Math.max(...f.map(z => z[0])) });
+    }
+    return r.sort((a, b) => b.k - a.k).slice(0, 6);
+  }
+  function marche(S) {
+    const c = contexte(S), l = inhabituel(S); if (!c) return vide('Le contexte arrive à la prochaine analyse.');
+    const phrase = c.nom === 'Hausse' ? 'Le Bitcoin monte sur plusieurs jours.' : c.nom === 'Baisse' ? 'Le Bitcoin baisse sur plusieurs jours. Le bot n’achète rien.' : 'Pas de direction claire.';
+    return `<div class="carte plein"><p class="petit doux">Contexte du marché</p><p class="gros">${c.nom}</p><p>${phrase}${c.accord ? '' : ' Le court terme dit autre chose : prudence.'}</p>
+      <div class="part3" role="img" aria-label="${c.haut} en hausse, ${c.flou} incertaines, ${c.bas} en baisse">${[['plus', c.haut], ['doux', c.flou], ['moins', c.bas]].map(([k, n]) => n ? `<i class="f-${k}" style="flex:${n}"></i>` : '').join('')}</div>
+      <p class="petit">${c.haut} crypto${c.haut > 1 ? 's' : ''} en hausse, ${c.flou} incertaine${c.flou > 1 ? 's' : ''}, ${c.bas} en baisse</p></div>
+      <h2>Ce qui sort de l’ordinaire</h2>${l.length ? `<div class="liste">${l.map(({ x, f }) => `<div><button data-fx="${E(x.paire)}"><b>${E(nomC(sy(x.paire)))}</b><br><span class="petit doux">${f.map(z => z[1]).join(', ')}</span></button></div>`).join('')}</div>` : vide('Rien d’inhabituel.')}<p class="petit doux">Inhabituel ne veut pas dire bonne affaire.</p>`;
+  }
+
+  /* --- décisions --- */
+  const statut = (m, mode) => { const r = m.refus?.[mode === 'reel' ? 'Réel' : 'Simulation']; return m.dec !== 'BUY' ? [0, m.raisons[0] || 'Refusé'] : r ? [0, r] : [1, 'Acheté']; };
+  const issue = m => m.suite ? pct(m.suite[0]) : '<span class="doux">en cours</span>';
+  function decisions(S, mode) {
+    const l = S.memoire || [], b = S.bilan_memoire; if (!l.length) return vide('Aucun signal depuis la mise à jour. Le bot en garde maintenant la trace, achetés ou refusés.');
+    return `<div class="kpi">${[['Signaux acceptés', b.gardes], ['Signaux refusés', b.refuses]].map(([n, [k, v]]) => `<div><small>${n}</small><b>${k ? pct(v, 2) : '—'}</b><small>${k ? `en moyenne, sur ${k}` : 'pas encore de résultat'}</small></div>`).join('')}</div>${b.gardes[0] + b.refuses[0] < 30 ? '<p class="petit doux">Trop peu de cas pour conclure.</p>' : ''}
+      <h2>Chaque signal</h2><div class="liste">${l.slice(0, combien).map(m => { const [ok, t] = statut(m, mode); return `<div><button data-md="${E(m.id)}"><span class="ligne entre"><b>${E(nomC(sy(m.p)))}</b><b class="n">${issue(m)}</b></span><span class="ligne entre petit doux"><span>${ok ? '<span class="mode">Acheté</span>' : 'Refusé : ' + E(virg(t))}</span><span class="n">${D(m.t)}</span></span></button></div>`; }).join('')}</div>${l.length > combien ? '<button class="large" data-mplus style="margin-top:12px">Voir plus</button>' : ''}<p class="petit doux">Le pourcentage : ce que l’achat a donné, ou aurait donné, frais compris.</p>`;
+  }
+  function detail(id) {
+    const m = S.memoire.find(x => x.id === id); if (!m) return; const li = l => l.length ? `<ul>${l.map(x => `<li>${E(virg(x))}</li>`).join('')}</ul>` : vide('Rien.'), r = Object.entries(m.refus || {});
+    fiche(`<div class="ligne entre"><h3>${E(nomC(sy(m.p)))}</h3><button class="rond" data-fermer aria-label="Fermer">×</button></div><p class="doux petit">${D(m.t)}, ${E(S.noms[m.strat])}</p>
+      <div class="kpi fch"><div><small>Note</small><b>${m.note}</b><small>minimum ${m.min}</small></div><div><small>Résultat</small><b>${issue(m)}</b><small>${m.suite ? E(m.suite[1]) : 'pas fini'}</small></div><div><small>Stop</small><b>−${N(m.stop, 1)} %</b></div><div><small>Objectif</small><b>+${N(m.but, 1)} %</b></div></div>
+      ${m.raisons.length ? `<h3>Pourquoi refusé</h3>${li(m.raisons)}` : ''}${r.length ? `<h3>Réponse de la Garde</h3>${li(r.map(([k, v]) => `${k} : ${v}`))}` : ''}<h3>Pour</h3>${li(m.pour)}<h3>Contre</h3>${li(m.contre)}<p class="petit doux">Règles version ${E(m.v)}. Écrit au moment de la décision, jamais modifié.</p>`);
+  }
+
+  /* --- labo --- */
+  const mois = t => new Date(t).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  function leLabo() {
+    if (labo === null) return '<i class="os" style="height:180px"></i>'; if (!labo) return vide('Les premiers résultats arrivent bientôt.');
+    const n = labo.lignes.filter(l => l.reussi).length, g = labo.garder.verification, mc = labo.monte_carlo;
+    return `<div class="carte plein"><p class="gros">${n ? `${n} règle${n > 1 ? 's' : ''} sur ${labo.lignes.length}` : 'Aucune règle'}</p><p>${n ? 'réussi' + (n > 1 ? 'ssent' : 't') + ' les quatre contrôles. À confirmer en simulation.' : 'ne réussit les quatre contrôles pour l’instant.'}</p><p class="petit doux">Vrais prix Revolut X, ${labo.cryptos} cryptos, vérifié entre ${mois(labo.coupe)} et ${mois(labo.fin)}.</p></div>
+      <h2>Les règles testées</h2><div class="liste">${labo.lignes.map((l, i) => { const v = l.periodes.verification, k = Object.values(l.criteres).filter(Boolean).length; return `<div><button data-lb="${i}"><span class="ligne entre"><b>${E(l.nom)}</b><b class="n">${pct(v.moyenne, 2)}</b></span><span class="ligne entre petit doux"><span>${k} contrôle${k > 1 ? 's' : ''} sur 4</span><span>par trade</span></span></button></div>`; }).join('')}</div>
+      <h2>La note sert-elle ?</h2><div class="nts">${labo.notes.map(x => `<div><small>${x.de ? x.a > 100 ? '80 et plus' : `${x.de} à ${x.a - 1}` : 'Moins de 60'}</small><b>${pct(x.moyenne, 2)}</b><small>${x.n} signaux</small></div>`).join('')}</div>
+      ${mc.milieu == null ? '' : `<h2>Après 100 trades, style Équilibré</h2>${ligne('Cas malchanceux', pct(mc.bas, 0))}${ligne('Cas du milieu', pct(mc.milieu, 0))}${ligne('Cas chanceux', pct(mc.haut, 0))}<p class="petit doux">5 000 tirages à partir des trades du test. Ce n’est pas une prédiction.</p>`}
+      <p class="petit doux">Garder les 11 cryptos principales sur la même période : ${pct(g, 0)}. Test du ${D(labo.t)}, refait chaque dimanche. ${labo.cahier.length} essai${labo.cahier.length > 1 ? 's' : ''} au cahier.</p>`;
+  }
+  function essai(i) {
+    const l = labo.lignes[i], v = l.periodes.verification, r = l.periodes.reglage;
+    fiche(`<div class="ligne entre"><h3>${E(l.nom)}</h3><button class="rond" data-fermer aria-label="Fermer">×</button></div><div class="liste">${labo.criteres.map(([k, n]) => ligne(E(n), l.criteres[k] ? '<span class="plus">Oui</span>' : '<span class="moins">Non</span>')).join('')}</div>
+      <table><tr><th><th>Début<th>Vérification</tr>${[['Signaux', x => x.signaux], ['Par trade', x => pct(x.moyenne, 2)], ['Estimation basse', x => pct(x.bas, 2)], ['Gagnants', x => x.gagnants == null ? '—' : N(x.gagnants, 0) + ' %'], ['Au hasard', x => pct(x.moyenne_hasard, 2)], ['Portefeuille', x => pct(x.rendement, 0)], ['Pire baisse', x => N(x.baisse, 0) + ' %']].map(([n, f]) => `<tr><td>${n}<td>${f(r)}<td>${f(v)}</tr>`).join('')}</table><p class="petit doux" style="margin-top:8px">Portefeuille : 11 cryptos, une position à la fois, frais compris. Le passé ne garantit rien.</p>`);
+  }
+
+  /* --- protections --- */
+  const oui = (k, a, b, c = '') => `<div class="ligne prot"><i class="pt ${k}"></i><span>${a}${c ? `<br><span class="petit doux">${c}</span>` : ''}</span><b class="n">${b}</b></div>`;
+  function protections(S, mode) {
+    const c = S[mode], g = c.garde, d = Object.entries(S.douteuses || {}), perte = 100 * (1 - c.valeur / c.somme), max = S.reglages.perte_totale;
+    return `<div class="liste">${oui(g.donnees[1] && g.donnees[0] < g.donnees[1] / 2 ? 'non' : 'ok', 'Prix contrôlés', g.donnees[1] ? `${g.donnees[0]} sur ${g.donnees[1]}` : 'à venir', d.length ? 'Pas d’achat sur ' + d.slice(0, 8).map(x => sy(x[0])).join(', ') + (d.length > 8 ? '…' : '') : 'Aucune donnée douteuse')}
+      ${g.position ? oui(g.stop ? 'ok' : 'non', 'Position protégée', g.stop ? 'Oui' : 'Non', mode === 'reel' ? 'Stop et objectif posés chez Revolut X' : 'Stop virtuel') : oui('ok', 'Position ouverte', 'Aucune')}
+      ${oui(g.trades[0] < g.trades[1] ? 'ok' : 'att', 'Trades aujourd’hui', `${g.trades[0]} sur ${g.trades[1]}`)}
+      ${g.perte_jour[1] ? oui(g.perte_jour[0] < g.perte_jour[1] ? 'ok' : 'att', 'Perte du jour', `${N(g.perte_jour[0], 1)} % sur ${N(g.perte_jour[1], 0)} %`) : oui('att', 'Perte du jour', 'Pas de limite', 'À choisir dans Réglages')}
+      ${oui(perte < max ? 'ok' : 'non', 'Perte totale', `${N(Math.max(0, perte), 1)} % sur ${N(max, 0)} %`, 'Au-delà, tout s’arrête')}
+      ${oui(g.incident ? 'att' : 'ok', 'Derniers ordres', g.incident ? 'Pause' : 'Normal', g.incident ? 'Un ordre s’est mal passé : aucun achat pendant 6 heures' : '')}
+      ${oui('ok', 'Maximum en réel', `${g.plafond} €`, 'Écrit dans le code')}
+      ${oui('ok', 'Version du bot', E(S.version), 'Seule une version qui réussit tous les tests tourne')}</div>
+      ${c.attente.length ? `<h2>Ce qui bloque un achat</h2><ul>${c.attente.map(x => `<li>${E(virg(x))}</li>`).join('')}</ul>` : ''}<p class="petit doux">La Garde peut seulement refuser un achat. Elle ne bloque jamais une vente.</p>`;
+  }
+
+  addEventListener('click', e => {
+    const z = e.target.closest?.('[data-it],[data-md],[data-mplus],[data-lb]'); if (!z) return; const d = z.dataset;
+    if (d.it) { o = d.it; if (o === 'l' && !labo) lire(); vue(1); } else if (d.md) detail(d.md); else if (d.lb) essai(+d.lb); else { combien += 30; vue(1); }
+  });
+  return {
+    page: (S, mode) => `${seg('it', ong, o)}<div class="intel">${o === 'm' ? marche(S) : o === 'd' ? decisions(S, mode) : o === 'l' ? leLabo() : protections(S, mode)}</div>`,
+    /* Pour Pépite : des faits, jamais une conclusion. */
+    faits(S) {
+      const c = contexte(S), b = S.bilan_memoire, l = (S.memoire || []).slice(0, 3), i = inhabituel(S);
+      return `${c ? `CONTEXTE (écran Intelligence) : ${c.nom.toLowerCase()} ; en hausse : ${c.haut} cryptos, en baisse : ${c.bas}. ` : ''}${i.length ? `Inhabituel : ${i.slice(0, 3).map(x => `${sy(x.x.paire)}, ${x.f[0][1]}`).join(' ; ')}. ` : ''}${b?.signaux ? `Signaux gardés en mémoire : ${b.signaux}. Acceptés et terminés : ${b.gardes[0]}, moyenne ${b.gardes[1] ?? '?'} %. Refusés et terminés : ${b.refuses[0]}, moyenne ${b.refuses[1] ?? '?'} %. ` : ''}${l.map(m => `Signal ${sy(m.p)} du ${D(m.t)} : note ${m.note}, ${m.dec === 'BUY' ? 'accepté' : 'refusé (' + m.raisons[0] + ')'}. `).join('')}${labo ? `LABO (test sur le passé, vrais prix Revolut X, frais compris) : ${labo.lignes.map(x => `${x.nom} ${N(x.periodes.verification.moyenne, 2)} % par trade, ${Object.values(x.criteres).filter(Boolean).length} contrôle(s) réussi(s) sur 4`).join(' ; ')}. Garder les 11 cryptos principales : ${N(labo.garder.verification, 0)} %.` : ''}\n`;
+    },
+    onglet: k => { o = k; vue(1); }, labo: () => labo
+  };
+})();
