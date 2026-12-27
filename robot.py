@@ -26,6 +26,7 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 import actus
+import autopsie
 import backtest as B
 import controle
 import garde
@@ -43,7 +44,8 @@ HEURE, JOUR = S.HEURE, S.JOUR
 CLASSIQUES = ["BTC", "ETH", "SOL", "XRP", "BNB", "ADA", "DOGE", "LINK", "AVAX", "LTC", "DOT"]
 # Ajoutées le 26/12/2026 parmi les paires en euros les plus échangées de Revolut X. Surveillées, jamais achetées sans être cochées.
 UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "ALGO", "XLM", "BCH", "ONDO", "FET", "HBAR",
-                        "TON", "DASH", "STX", "INJ", "ATOM", "UNI", "APT", "ARB", "POL", "RENDER", "TIA", "TRX", "VVV", "STRK"]
+                        "TON", "DASH", "STX", "INJ", "ATOM", "UNI", "APT", "ARB", "POL", "RENDER", "TIA", "TRX", "VVV", "STRK",
+                        "SPX", "ETC", "TRUMP", "MAGIC"]  # les 4 dernières le 27/12/2026 : sur 23 restantes, les seules avec un écart et des échanges corrects
 TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
 APK = 4  # version de l'appli Android attendue par la page (voir Principale.VERSION)
@@ -512,6 +514,12 @@ class Robot:
             self._analyser_lot([p for k, p in enumerate(autres) if p not in self.e["decisions"] or (cible // HEURE + k) % TOUR == 0], cible, 1)
         except Exception as err:
             self.panne("Cryptos surveillées", err)
+        try:
+            vus = sum(autopsie.suivre(c.e["trades"], self.brut, self.now()) for c in (self.sim, self.reel))
+            if vus:
+                self.noter(f"Autopsie : {vus} trade{'s' if vus > 1 else ''} fini{'s' if vus > 1 else ''} examiné{'s' if vus > 1 else ''} après 24 h")
+        except Exception as err:
+            self.panne("Autopsie", err)
         self.noter(f"Analyse : {len(self.infos)} cryptos, {len(choix)} signal(s) d'achat")
 
     def _bougies(self, p, cible):
@@ -872,7 +880,7 @@ class Robot:
                     "valeur": c.valeur(), "courbe": courbe[::pas] + courbe[-1:], "trades": e["trades"][::-1][:300],
                     "attente": c.interdits(now), "intention": bool(e["intention"]),
                     "btc0": e.get("btc0") if (e.get("btc0") or {}).get("partie") == e["partie"] else None,
-                    "garde": garde.etat(e, self.e["reglages"], tr, now, *self._donnees()), "jour": self._du_jour(c, minuit), "frais_tout": sum(t["frais"] for t in e["trades"]) + (e["position"] or {}).get("frais", 0),
+                    "garde": garde.etat(e, self.e["reglages"], tr, now, *self._donnees()), "autopsie": autopsie.resume(e["trades"]), "jour": self._du_jour(c, minuit), "frais_tout": sum(t["frais"] for t in e["trades"]) + (e["position"] or {}).get("frais", 0),
                     "gains": sum(g), "pertes": sum(p), "nb": len(tr), "gagnants": len(g),
                     "frais": sum(t["frais"] for t in tr) + (e["position"] or {}).get("frais", 0)}
         return {"now": now, "erreur": self.probleme, "sim": compte(self.sim), "reel": compte(self.reel),

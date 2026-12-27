@@ -22,3 +22,4 @@
 .tpos .cr .petit,.tdet{white-space:nowrap}.tdet{overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .md{margin-top:14px}.md h3{margin:0;font-size:20px}.md .etat{padding:5px 12px;border-radius:20px;background:var(--haut);color:var(--doux);font-size:14px}.md .etat.on{background:color-mix(in srgb,var(--plus) 20%,var(--bloc));color:var(--plus)}.md>p{margin-top:8px}.mds{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:12px;align-items:center;margin-top:14px}.mds .somme{margin:0;display:flex;align-items:center;gap:8px}.mds .somme input{min-width:0}.md>button{margin-top:10px}.lien2{background:none;padding:0;color:var(--mode);text-align:left}.md .actions{margin-top:14px}
 .colle{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:4;box-shadow:0 0 0 6px var(--fond)}@media(min-width:821px){.colle{bottom:16px}}
+.intel .ligne.entre{gap:12px}.intel .ligne.entre>span:first-child{min-width:0;flex:1}.intel .ligne.entre>b{flex:none}
