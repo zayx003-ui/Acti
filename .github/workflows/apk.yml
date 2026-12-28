@@ -45,7 +45,8 @@ jobs:
         with:
           name: appli
           path: android/sortie/ACTI.apk
-  essai:  # aucun secret ici : l'émulateur vient d'un outil tiers, figé sur une version précise
+  essai:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}  # aucun secret ici : l'émulateur vient d'un outil tiers, figé sur une version précise
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -72,35 +73,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ecran
+          name: ecran${{ matrix.n }}
           path: android/sortie/*.png
-  prix:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          pip install -q cryptography
-          python - <<'P'
-          import time, json, urllib.request, scalp, garde
-          from revolutx import RevolutX
-          c = RevolutX(); inf = c.paires(); _, p = c.prix([f"{k}-EUR" for k in scalp.CRYPTOS]); now = int(time.time() * 1000)
-          for k in scalp.CRYPTOS:
-              t = p[f"{k}-EUR"]; i = inf[f"{k}-EUR"]; r = []
-              for m in scalp.MINUTES:
-                  b = c.bougies(f"{k}-EUR", now - scalp.HISTOIRE * m * 60000, now, m); lu = scalp.lire(b, m, now)
-                  q = json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.kraken.com/0/public/OHLC?pair={'XBT' if k == 'BTC' else k}EUR&interval={m}", headers={'User-Agent': 'x'})))['result']
-                  kb = [[z[0] * 1000, *map(float, z[1:5])] for z in next(v for n, v in q.items() if n != 'last')]; kb = [z for z in kb if z[0] + m * 60000 <= now]; lk = scalp.lire(kb, m, now)
-                  r.append(f"{m} min {len(b)} bougies {'BUY' if lu and lu['sens'] > 0 else 'SELL' if lu else '?'} ligne {lu and round(lu['ligne'], 5)} / Kraken {'BUY' if lk and lk['sens'] > 0 else 'SELL' if lk else '?'} {lk and round(lk['ligne'], 5)}")
-              print(f"::notice::{k} écart {100 * (t['ask'] / t['bid'] - 1):.3f} % garde {garde.refus(t, now)} min {i['min']} {i['min_devise']} ; " + " ; ".join(r))
-          P
-  ecrans:
-    needs: essai
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: {name: ecran, path: e}
-      - run: |
-          git checkout -q --orphan essai-ecran && git rm -rqf --cached . && git add -f e/*.png
-          git -c user.name=acti -c user.email=acti@users.noreply.github.com commit -qm "Écrans d'essai" && git push -qf origin essai-ecran
