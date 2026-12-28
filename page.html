@@ -187,7 +187,7 @@ window.IA={rapide:()=>!!lireCleIA(),prete:()=>!!lireCleIA()||!!lireJeton(),async
 /* Toutes les 15 secondes ; toutes les 4 quand on attend une réponse du bot. */
 let relu=0;
 /* La nouvelle version est prête : tout de suite si on n'est pas encore entré, sinon quand la personne veut. */
-if('serviceWorker'in navigator){const avait=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!avait)return;if(!S&&!$('mdp').value)location.reload();else{window.neuve=true;if(S)vue(1)}})}
+if('serviceWorker'in navigator){const avait=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!avait)return;if(!S&&!$('mdp').value||S&&!$('vue').textContent.trim())location.reload();else{window.neuve=true;if(S)vue(1)}})}
 setInterval(async()=>{if(!S||Date.now()-relu<(attente||tour?3500:14500))return;relu=Date.now();try{await lire()}catch{}if(tour&&Date.now()-tour.t>300000){tour=null;vue(1)}if(attente&&Date.now()-attente.t>180000){if(attente.n<3){attente.n++;attente.t=Date.now();poster(attente.corps).catch(()=>{})}else{attente=null;avis("Pas de réponse du bot. Regarde l'onglet Actions sur GitHub.");vue(1)}}},2000);
 
 /* --- graphique --- */
@@ -214,6 +214,8 @@ function manque(){const l=S.solde?.eur,b=S.reglages.somme,m=S.grille.minimum;ret
 
 /* Ce que l'ancienne règle tenait encore : on peut le suivre et le vendre. */
 const restes=()=>!S.restes?.length?'':`<div class="carte plein" style="margin-bottom:12px"><h3>${E(S.restes[0].mode)}, à terminer</h3><p class="petit doux">Elle n'achète plus. La grille pourra s'allumer après.</p><div class="liste">${S.restes.map(q=>`<div class="ligne entre"><span><b>${E(nomC(q.paire.split('-')[0]))}</b><br><span class="petit doux">${A(q.paye)}. Stop ${P(q.stop)}${q.protege?'':'. <span class="moins">Stop non confirmé</span>'}</span></span><b class="n">${G(q.gain)}</b></div>`).join('')}</div><button data-a="reste" class="large rouge" ${attente||S.restes.every(q=>q.vente)?'disabled':''}>${S.restes.every(q=>q.vente)?'Vente en cours…':'Tout vendre'}</button></div>`;
+/* Une partie en panne ne doit jamais vider tout l'écran. */
+const sur=f=>{try{return f()}catch(e){console.error(e);return'<p class="doux">Cette partie se met à jour. Ferme et rouvre l\'appli.</p>'}};
 const V={Intelligence(){return window.INTEL?INTEL.page(S,mode):''},
 Argent(){const c=S.reel,[t,q]=dit(c),g=c.valeur-c.somme,o=S.solde,tot=o?.total,m=[...bouge('j')].filter(x=>x.v!=null&&S.reglages.cryptos.includes(x.paire.split('-')[0])).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)),joue=c.actif||c.occupee.length||c.nb;
  return`${restes()}${window.PLUS?.maj()||''}<div class="carte plein hero" data-tourne>${rafraichir("Ton solde sur Revolut X")}${tot!=null?`<p class="gros" data-n="${tot}" data-vif="solde">${GRILLE.mot('solde')}</p>${partage(o)}`:`<p class="${o?.erreur?'moins':''}" style="font-size:20px;margin-top:4px">${o?.erreur?E(o.erreur):S.cle?'Solde lu au prochain passage.':'Pas encore relié.'}</p>${S.cle?'':'<button data-a="relier" style="margin-top:10px">Relier Revolut X</button>'}`}</div>
@@ -222,7 +224,7 @@ Argent(){const c=S.reel,[t,q]=dit(c),g=c.valeur-c.somme,o=S.solde,tot=o?.total,m
  <div class="dit"><h3><i class="pt ${S.erreur?'mal':c.occupee.length?'ok vit':''}"></i>${E(t)}</h3><p class="petit doux">${E(masque(q))}</p></div>
  ${GRILLE.carte(S)}${GRILLE.quand(S)}${commandes(c)}</div>
  <h2>Derniers ordres</h2>${GRILLE.ordres(S,5)}
- <h2>${E(GRILLE.nom(S.essai?.crypto))}, en argent virtuel</h2>${GRILLE.essai(S)}
+ <h2>${E(GRILLE.nom(S.essai?.crypto))}, en argent virtuel</h2>${sur(()=>GRILLE.essai(S))}
  ${joue?`<h2>Évolution</h2><div id="evo">${graphe2(GRILLE.enVie())}</div>`:''}
  <h2>Mon objectif</h2>${objectif(c)}
  ${joue?`<h2>La grille ou le Bitcoin ?</h2>${contreBtc(c)}<h2>Contre un livret</h2>${window.PLUS?.livret(c)||''}<h2>Bilan</h2>${window.PLUS?.bilan(c)||''}`:''}
@@ -362,7 +364,7 @@ async function agir(a){const c=S.reel;
  if(a=='ia-oubli'){localStorage.removeItem('acti.cle-ia');cleIA=null;vue(1);return}
  if(a=='oublier'){localStorage.removeItem('acti.jeton');jm=null;localStorage.removeItem('acti.reveil');try{Acti.reveil('')}catch{}vue(1)}
  if(a=='cle'){try{const k=await crypto.subtle.generateKey({name:'Ed25519'},true,['sign','verify']),pem=(n,x)=>`-----BEGIN ${n} KEY-----\n${t2b(new Uint8Array(x)).replace(/.{64}(?=.)/g,'$&\n')}\n-----END ${n} KEY-----\n`;creee={pub:pem('PUBLIC',await crypto.subtle.exportKey('spki',k.publicKey)),priv:pem('PRIVATE',await crypto.subtle.exportKey('pkcs8',k.privateKey))};vue(1)}catch{avis('Ce navigateur est trop ancien pour fabriquer la clé. Mets Chrome à jour.')}}}
-$('porte').onsubmit=async e=>{e.preventDefault();$('bent').disabled=true;$('porte').classList.remove('non');$('porte').classList.add('ouvre');$('perr').textContent='';secret=$('mdp').value;try{try{await lire(1)}catch{await lire()}$('mdp').value='';entrer();relu=Date.now();lire().catch(()=>{})}catch(x){secret='';cle=null;$('porte').classList.add('non');$('perr').textContent=x instanceof SyntaxError||x instanceof TypeError?'La page n\'est pas encore prête. Réessaie dans quelques minutes.':x.message}$('bent').disabled=false;$('porte').classList.remove('ouvre')};
+$('porte').onsubmit=async e=>{e.preventDefault();$('bent').disabled=true;$('porte').classList.remove('non');$('porte').classList.add('ouvre');$('perr').textContent='';secret=$('mdp').value;try{try{await lire(1)}catch{await lire()}$('mdp').value='';entrer();relu=Date.now();lire().catch(()=>{})}catch(x){if(x instanceof TypeError&&S){if(window.neuve){location.reload();return}navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{})}secret='';cle=null;$('porte').classList.add('non');$('perr').textContent=x instanceof SyntaxError||x instanceof TypeError?'La page n\'est pas encore prête. Réessaie dans quelques minutes.':x.message}$('bent').disabled=false;$('porte').classList.remove('ouvre')};
 function entrer(){window.PEPITE?.entrer(()=>({S,mode}));$('porte').hidden=true;$('app').hidden=false;$('app').classList.add('arrive');window.PLUS?.intro();window.VIE?.bonjour(S,mode);setTimeout(()=>$('app').classList.remove('arrive'),500);vuEcran='';vue(1)}
 /* --- empreinte : l'appli garde le mot de passe dans le coffre du téléphone, seulement si on l'active --- */
 async function empreinteBasculer(){if(Acti.empreinteEtat()=='oui'){Acti.empreinteOublier();vue(1);return}if(await demander("Activer l'empreinte ?",'Ton mot de passe sera gardé chiffré dans ce téléphone. Seule ton empreinte pourra le relire.','Activer'))Acti.empreinteGarder(secret)}
