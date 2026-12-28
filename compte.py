@@ -1,7 +1,7 @@
 """Le courtier Revolut X, et la fin de vie des positions de l'ancienne règle (une position, un stop, un objectif).
 
-Depuis le 27/12/2026 le bot n'achète plus qu'avec la grille (voir grille.py). `Compte` ne sait donc plus acheter : il surveille
-et vend ce que l'ancienne règle tenait encore."""
+Depuis le 27/12/2026 le bot n'achète tout seul qu'avec la grille (voir grille.py). `Compte` surveille et vend ce que l'ancienne règle
+tenait encore. Le scalping (scalp.py) s'en sert aussi, pour les achats que la personne décide elle-même."""
 import math
 import time
 import uuid
@@ -272,6 +272,9 @@ class Compte:
         p = self.e["position"]
         return self.e["somme"] + self.e["gagne"] + (p["quantite"] * p["dernier"] * (1 - p["taux"]) - p["paye"] if p else 0)
 
+    def bilan(self):
+        return f" Tu en es à {eu(self.valeur())}."
+
     def arreter(self, raison):
         if self.e["actif"]:
             self.e["actif"], self.e["raison"] = False, raison
@@ -389,7 +392,7 @@ class Compte:
         h = (t["sortie"] - t["entree"]) / HEURE
         fin = {"Objectif atteint": "Objectif touché", "Stop-loss": "Le stop a coupé la perte" if t["pnl"] <= 0 else "Le stop a joué"}.get(v["motif"], v["motif"])
         self.prevenir(f"{'✅' if t['pnl'] > 0 else '🔻'} {self.nom} : {p['paire'].split('-')[0]} vendu, {'≈ ' if inconnu else ''}{pc(100 * t['pnl'] / t['paye'])}",
-                      f"{fin} après {fr(h, 0) + ' h' if h >= 1 else 'moins d’une heure'}. Résultat : {eu(t['pnl'], True)}, frais compris. Tu en es à {eu(self.valeur())}.",
+                      f"{fin} après {fr(h, 0) + ' h' if h >= 1 else 'moins d’une heure'}. Résultat : {eu(t['pnl'], True)}, frais compris.{self.bilan()}",
                       genre="gain" if t["pnl"] > 0 else "perte", paire=p["paire"])
         if inconnu:
             self.arreter("une position a été vendue en dehors du bot")

@@ -33,7 +33,7 @@ import controle
 import grille
 import ia
 import poche
-import signaux
+import scalp
 import strategie as S
 from compte import PLAFOND, Compte, RevolutXReel, eu, fr, neuf, pc, px
 from prive import ComptePrive
@@ -47,14 +47,14 @@ UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "AL
                         "SPX", "ETC", "TRUMP", "MAGIC"]  # les 4 dernières le 27/12/2026 : sur 23 restantes, les seules avec un écart et des échanges corrects
 TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
-APK = 8  # version de l'appli Android attendue par la page (voir Principale.VERSION)
+APK = 9  # version de l'appli Android attendue par la page (voir Principale.VERSION)
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
 FORT = 8  # % en 24 h : au-delà, on prévient
 BORNES = {"somme": (4, PLAFOND, "Somme"), "perte_totale": (10, 60, "Perte totale")}
 DEPART = {"somme": 5, "perte_totale": 25, "cryptos": list(CLASSIQUES), "grille": list(grille.CRYPTOS), "rythme": "calme"}
-FOLLE, INVENTE = "PEPE", 100.0  # le BUY / SELL en argent virtuel : une crypto très agitée, 100 € inventés
+FOLLE = "PEPE"  # scalping en argent virtuel : tout se passe dans la page, jamais ici
 NOTE = {**S.DEFAUT, **S.PROFILS["equilibre"]}  # réglage unique de la note sur 100, qui n'est plus qu'une information
 
 
@@ -107,18 +107,14 @@ class Robot:
         self.poches = poche.Poches(self.e, courtier, self.noter, self.prevenir, sauver)
         self.poches.retirer()
         self.grille = grille.Grille(self.e["grille"], self.e["reglages"], courtier, self.noter, self.prevenir, sauver, self.e["taker"])
-        if (self.e.get("essai") or {}).get("genre") != "signaux":  # 28/12/2026 : le BUY / SELL remplace la grille virtuelle
-            self._essai_neuf(now)
-
-    def _essai_neuf(self, now, levier=signaux.LEVIER):
-        self.e["essai"] = signaux.neuf(INVENTE, now, levier)
+        self.scalp = scalp.Scalp("Scalping", self.e.setdefault("scalp", scalp.vide(now)), courtier, self.e["reglages"], self.noter, self.prevenir, sauver)
 
     def _migrer(self, now):
         """27/12/2026 : plus d'argent inventé, et la grille remplace l'ancienne règle. Elle reste éteinte tant que la personne ne l'allume pas."""
         e = self.e
         if "sim" in e:  # Pépite ne rajeunit pas : on garde seulement le nombre de trades vécus
             e["vecu"] = len(e["sim"].get("trades") or [])
-        for k in ("sim", "somme_sim", "lent", "main", "memoire", "signaux", "attentes", "test", "but", "preuve_libre"):
+        for k in ("sim", "somme_sim", "lent", "main", "memoire", "signaux", "attentes", "test", "but", "preuve_libre", "essai"):
             e.pop(k, None)
         e.get("buts", {}).pop("sim", None)
         e["reglages"] = {k: v for k, v in {**DEPART, **e["reglages"]}.items() if k in DEPART}
@@ -186,6 +182,8 @@ class Robot:
                 raise ValueError("Rythme inconnu")
             r["rythme"] = n["rythme"]
         g, avant = self.grille, self.e["reglages"]
+        if self.scalp.occupe() in r["grille"]:
+            raise ValueError(f"Tu scalpes {scalp.CRYPTOS[self.scalp.occupe()]} en ce moment. Vends d'abord, puis ajoute-la à la grille")
         if any(r[k] != avant[k] for k in ("somme", "grille", "rythme")):
             if g.e["actif"] or g.occupee():
                 raise ValueError("Arrête d'abord la grille pour changer sa somme, ses cryptos ou son rythme")
@@ -222,6 +220,8 @@ class Robot:
             raise ValueError("La grille finit de vendre. Réessaie dans quelques minutes")
         if self.ancien.e["position"] or self.ancien.e["intention"] or self.poches.reel_occupe():
             raise ValueError("L'ancienne règle tient encore de la crypto. Vends-la d'abord, depuis l'accueil")
+        if self.scalp.occupe() in g.e["cases"]:
+            raise ValueError("Tu scalpes une crypto de la grille. Vends d'abord")
         if not self.prive:
             raise ValueError("La clé Revolut X n'est pas encore configurée")
         if not self.infos:
@@ -263,15 +263,79 @@ class Robot:
         self.noter(f"Grille prolongée de {DUREE_REEL} jours", "trade")
         return f"La grille est prolongée de {DUREE_REEL} jours"
 
-    def _c_essai_neuf(self, c):
-        self._essai_neuf(self.now(), self.e["essai"]["levier"])
-        return "Pepe repart avec 100 € inventés"
+    # ---- scalping : la personne appuie, le bot exécute
+    def scalpables(self):
+        return [k for k in scalp.CRYPTOS if k not in self.grille.e["cases"] and k not in self.e["reglages"]["grille"] and (not self.infos or f"{k}-EUR" in self.infos)]
 
-    def _c_essai_levier(self, c):
-        if c["levier"] not in signaux.LEVIERS or isinstance(c["levier"], bool):
-            raise ValueError("Levier inconnu")
-        self.e["essai"]["levier"] = c["levier"]
-        return f"Levier x{c['levier']} pour le prochain trade virtuel"
+    def _supertrend(self, k, minutes):
+        now = self.now()
+        return scalp.lire(self.client.bougies(f"{k}-EUR", now - scalp.HISTOIRE * minutes * 60_000, now, minutes), minutes, now)
+
+    def _c_scalp_buy(self, c):
+        """Seule façon d'acheter en scalping : la personne vient d'appuyer sur BUY, et de confirmer."""
+        k, m, somme, vu, sc = c["k"], c["m"], c["somme"], c["vu"], self.scalp
+        nombre = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+        if k not in scalp.CRYPTOS or not nombre(m) or m not in scalp.MINUTES:
+            raise ValueError("Crypto ou durée inconnue")
+        if not nombre(somme) or not scalp.MIN <= somme <= PLAFOND:
+            raise ValueError(f"Somme : entre {scalp.MIN:g} et {PLAFOND:g} €")
+        if k not in self.scalpables():
+            raise ValueError(f"{scalp.CRYPTOS[k]} est utilisé par la grille : choisis une autre crypto")
+        if self.now() - c["t"] > scalp.FRAICHEUR:
+            raise ValueError("Trop tard : plus de 5 minutes depuis ton appui. Rien n'a été acheté")
+        if not self.prive:
+            raise ValueError("La clé Revolut X n'est pas encore configurée")
+        if sc.occupe():
+            raise ValueError("Tu as déjà un scalp en cours. Vends-le d'abord")
+        if any(x["paire"] == f"{k}-EUR" for x in self._restes()):
+            raise ValueError("L'ancienne règle tient encore cette crypto")
+        self.lire_marche()
+        if f"{k}-EUR" not in self.prix:
+            raise ValueError("Prix absent en ce moment. Rien n'a été acheté")
+        lu, t = self._supertrend(k, int(m)), self.prix[f"{k}-EUR"]
+        if not lu:
+            raise ValueError("Bougies de Revolut X incomplètes. Rien n'a été acheté")
+        if lu["sens"] < 0:
+            raise ValueError("Sur Revolut X, SuperTrend est en SELL. Rien n'a été acheté")
+        if nombre(vu) and vu > 0 and t["ask"] > vu * (1 + scalp.GLISSE_VU):
+            raise ValueError("Le prix est monté de plus de 1 % depuis ton appui. Rien n'a été acheté")
+        libre = self.lire_solde() - scalp.reserve(self.grille)
+        if libre < somme:
+            raise ValueError(f"Pas possible : {fr(max(0, libre))} € disponibles en dehors de la grille. Ajoute de l'argent sur Revolut X ou choisis moins")
+        self.lire_prix()
+        sc.acheter(c["id"], k, int(m), float(somme), self.now(), self.prix[f"{k}-EUR"], self.prix_t, self.infos[f"{k}-EUR"], lu)
+        if not sc.e["position"]:
+            raise ValueError("Le stop n'a pas pu être posé : j'ai revendu par sécurité")
+        return f"{scalp.CRYPTOS[k]} acheté, stop posé"
+
+    def _c_scalp_sell(self, c):
+        p = self.scalp.e["position"]
+        if not p:
+            raise ValueError("Aucun scalp en cours")
+        p["a_vendre"] = "Vendu par toi"
+        return "Vente demandée"
+
+    def faire_scalp(self):
+        """Suit le scalp en cours. N'achète jamais."""
+        s = self.scalp
+        if not s.occupe():
+            return
+        if not self.prive:
+            self.probleme = self.panne("Scalping", ErreurAPI("clé absente alors qu'un scalp est ouvert"))
+            return
+        lu = None
+        if s.e["position"]:
+            try:
+                lu = self._supertrend(s.occupe(), s.e["position"].get("minutes", 15))
+            except Exception as err:
+                self.panne("Scalping, bougies", err)
+        try:
+            s.suivre(self.now(), self.prix, self.infos, lu)
+        except Exception as err:
+            texte = self.probleme = self.panne("Scalping", err)
+            if s.e["position"] and f"averti:{texte}" not in self.e["erreurs"]:
+                self.e["erreurs"][f"averti:{texte}"] = self.now()
+                self.prevenir("⚠️ Scalping : regarde Revolut X", "Je n'arrive pas à contrôler ton scalp. Vérifie qu'il a bien un stop.", urgent=True)
 
     def _c_grille_off(self, c):
         if not self.grille.e["actif"] and not self.grille.occupee():
@@ -385,6 +449,8 @@ class Robot:
     def urgence(self):
         self._c_grille_off(None)
         self._c_reste_vendre(None)
+        if self.scalp.e["position"]:
+            self._c_scalp_sell(None)
 
     # ---------------------------------------------------------------- marché
     def lire_solde(self):
@@ -535,7 +601,7 @@ class Robot:
         self._surveiller()
         self._surveiller_poches()
         self.faire_grille()
-        self.faire_essai()
+        self.faire_scalp()
         if not presse:
             self.analyser()
         self.resumer()
@@ -563,21 +629,6 @@ class Robot:
                 if g.occupee() and f"averti:{texte}" not in self.e["erreurs"]:
                     self.e["erreurs"][f"averti:{texte}"] = self.now()
                     self.prevenir("⚠️ La grille a un souci", f"{texte[0].upper()}{texte[1:]}. Je réessaie au prochain passage.", urgent=not g.e["actif"])
-
-    def faire_essai(self):
-        """BUY / SELL sur Pepe, en argent virtuel. Ne lit que des prix publics. Une panne ici ne gêne jamais la vraie grille."""
-        t, e, now = self.prix.get(f"{FOLLE}-EUR"), self.e["essai"], self.now()
-        if not t or now // signaux.PAS * signaux.PAS <= e["vu"] and e.get("bou"):
-            return
-        try:
-            b = self.client.bougies(f"{FOLLE}-EUR", now // signaux.PAS * signaux.PAS - signaux.HISTOIRE, now, 15)
-            if b:
-                lu = signaux.avancer(e, b, (t["ask"] - t["bid"]) / (t["ask"] + t["bid"]))
-                e["bou"], e["lu"] = [x[:5] for x in b[-64:]], {k: v for k, v in lu[-1].items() if k != "pret"}
-            print("::notice::PEPE en argent virtuel : passage fait")
-        except Exception as err:
-            self.panne("PEPE en argent virtuel", err)
-            print(f"::warning::PEPE virtuel en panne ({type(err).__name__})")
 
     def lire_actus(self):
         """Une fois par heure. Une panne ici ne gêne jamais le bot."""
@@ -741,24 +792,20 @@ class Robot:
         gains, pertes = [t["pnl"] for t in tr if t["pnl"] > 0], [t["pnl"] for t in tr if t["pnl"] <= 0]
         pas = max(1, len(e["courbe"]) // 500)
         reel = {**{k: e[k] for k in ("somme", "actif", "raison", "expire", "debut", "partie")}, "valeur": g.valeur(), "courbe": e["courbe"][::pas] + e["courbe"][-1:],
-                "trades": sorted(e["trades"] + self.ancien.e["trades"], key=lambda t: -t["sortie"])[:400], "occupee": g.occupee(), "jour": self._du_jour(g, minuit),
+                "trades": sorted(e["trades"] + self.ancien.e["trades"] + self.scalp.e["trades"], key=lambda t: -t["sortie"])[:400], "occupee": g.occupee(), "jour": self._du_jour(g, minuit),
                 "btc0": e.get("btc0") if (e.get("btc0") or {}).get("partie") == e["partie"] else None, "frais": sum(t["frais"] for t in tr), "gains": sum(gains), "pertes": sum(pertes), "nb": len(tr), "gagnants": len(gains)}
-        return {"now": now, "erreur": self.probleme, "reel": reel, "grille": g.vue(self.infos), "agitation": {k: self.agitation.get(k) for k in (*g.e["cases"], FOLLE)}, "essai": self._vue_essai(minuit), "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
+        return {"now": now, "erreur": self.probleme, "reel": reel, "grille": g.vue(self.infos), "agitation": {k: self.agitation.get(k) for k in g.e["cases"]}, "scalp": self.scalp.vue(self.scalpables(), self._scalp_libre(), now), "cle": bool(self.prive), "solde": self.e["solde"], "taker": self.e["taker"], "reglages": self.e["reglages"],
                 "bornes": BORNES, "classiques": CLASSIQUES, "silence": bool(self.e.get("silence")), "actus": (self.e.get("actus") or {}).get("l", []), "agenda": self.e.get("agenda"),
                 "apk": APK, "univers": [p.split("-")[0] for p in self.infos] or UNIVERS,
                 "marche": [{"paire": p, **self.prix.get(p, {}), "d": self.e["decisions"].get(p), "h": self.e.get("courbes", {}).get(p)} for p in self.infos],
                 "douteuses": {p: r for p, r in self.e.get("donnees", {}).items() if r}, "donnees": self._donnees(), "plafond": PLAFOND, "vecu": self.e.get("vecu", 0),
                 "version": S.VERSION, "restes": self._restes(), "journal": self.e["journal"][:120], "commandes": self.e["commandes"],
-                "noms": {**S.NOMS, "grille": "Grille"}, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
+                "noms": {**S.NOMS, "grille": "Grille", "supertrend": "Scalping SuperTrend"}, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
                 "buts": self.e.get("buts", {}), "duree": DUREE_REEL, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
-    def _vue_essai(self, minuit):
-        e, now, t = self.e["essai"], self.now(), self.prix.get(f"{FOLLE}-EUR") or {}
-        prix = (t["bid"] + t["ask"]) / 2 if t.get("ask") else (e.get("bou") or [[0] * 5])[-1][4]
-        v = signaux.valeur(e, prix, now)
-        avant = [x for x in e["courbe"] if x[0] <= minuit]
-        return {**{k: e.get(k) for k in ("somme", "cash", "levier", "debut", "pos", "etat", "etiquettes", "bou", "lu")}, "crypto": FOLLE, "valeur": v, "prix": prix, "jour": v - (avant[-1][1] if avant else e["somme"]),
-                "leviers": signaux.LEVIERS, "part": signaux.MISE, "frais": signaux.FRAIS, "garde": signaux.FINANCEMENT, "trades": e["trades"][:-7:-1], "nb": len(e["trades"]), "gagnants": sum(x["pnl"] > 0 for x in e["trades"])}
+    def _scalp_libre(self):
+        eur = (self.e["solde"] or {}).get("eur")
+        return None if eur is None else max(0.0, eur - scalp.reserve(self.grille))
 
     def _restes(self):
         r, p = self.poches.vue(), self.ancien.e["position"]
@@ -899,11 +946,13 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     iv, n = os.urandom(12), r.e["notif"]
     g = r.grille
     jour0 = datetime.fromtimestamp(r.now() / 1000, ZoneInfo("Europe/Paris")).replace(hour=0, minute=0, second=0, microsecond=0)
-    tient = [k for k in g.occupee()] + [x["paire"].split("-")[0] for x in r._restes()]
+    tient = [k for k in g.occupee()] + [x["paire"].split("-")[0] for x in r._restes()] + ([r.scalp.occupe()] if r.scalp.occupe() else [])
     petit = {"solde": (r.e["solde"] or {}).get("total"), "reel": True, "actif": g.e["actif"], "valeur": g.valeur() if g.e["actif"] or g.e["trades"] or tient else 0, "jour": r._du_jour(g, int(jour0.timestamp() * 1000)),
              "pos": " ".join(dict.fromkeys(tient)) or None, "silence": bool(r.e.get("silence")), "guet": [{**x, "s": r.agitation.get(x["k"])} for x in g.guet()]}
     if len(petit["guet"]) == sum(c["etat"] != "repos" for c in g.e["cases"].values()):  # sinon une crypto change d'état : pas de pourcentage plutôt qu'un faux
         petit.update(somme=g.e["somme"], reste=sum(c["cash"] for c in g.e["cases"].values() if c["etat"] == "repos"), frais=g.taker)
+    if r.scalp.e["position"]:  # le téléphone surveille aussi ce stop
+        petit["scalp"] = {"k": r.scalp.occupe(), "n": scalp.CRYPTOS[r.scalp.occupe()], "stop": r.scalp.e["position"]["stop"], "m": r.scalp.e["position"].get("minutes", 15)}
     iw = os.urandom(12)
     widget = b64(iw + AESGCM(base64.b64decode(n["cle"])).encrypt(iw, json.dumps(petit).encode(), None))
     (site / "notif.json").write_text(json.dumps({"t": r.now(), "w": widget, "d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(

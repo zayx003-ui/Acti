@@ -92,5 +92,5 @@ span[data-vif]{display:inline-block}
 .jg,.jg:first-child,.jg-t+.jgs .jg:first-child{padding:18px 16px;margin-top:16px;border:1px solid var(--trait);border-radius:6px;background:var(--fond)}.jgs+.jg-x{margin-top:14px}
 .tps{display:flex;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--trait);font-size:15px;line-height:1.4}.tps small{color:var(--doux);font-size:13px}
 
-/* BUY / SELL en argent virtuel */
-.bou .l-stop{stroke:var(--moins);stroke-width:1.2;stroke-dasharray:4 3}.bou .l-but{stroke:var(--plus);stroke-width:1.2;stroke-dasharray:4 3}.bou svg .sg text{font-size:10px;font-weight:700;fill:var(--fond)}.sg-e{font-size:20px;margin:12px 0 6px}.lev{margin:18px 0 8px}.lev+p{margin-bottom:14px}
+/* Scalper */
+.bou .st{fill:none;stroke-width:2;stroke-linejoin:round}.bou .st.h{stroke:var(--plus)}.bou .st.b{stroke:var(--moins)}.bou .ent{stroke:var(--texte);stroke-width:1;stroke-dasharray:5 3}.bou .et-h{fill:var(--plus)}.bou .et-b{fill:var(--moins)}.sc{margin:16px 0 22px!important}.sc .bou.vide{aspect-ratio:340/236}.sc .seg button{padding:0 10px;min-height:44px;font-size:14px}.sc-buy{min-height:60px!important;font-size:20px!important}#vue>.puces+p{margin:10px 0 0}.puces button:disabled[aria-pressed=true]{opacity:1}.bou svg .sg text{font-size:10px;font-weight:700;fill:var(--fond)}.sg-e{font-size:26px;margin:12px 0 2px!important}

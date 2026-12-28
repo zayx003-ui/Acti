@@ -22,6 +22,16 @@ public class GuetEssai {
         ok(Guet.heures(.5, 100, 96, 104, 0) < 0 && "20 h".equals(Guet.duree(20.2)) && "3 jours".equals(Guet.duree(70)), "durée absente ou écrite");
         ok(Guet.silence(true, 23) && Guet.silence(true, 7) && !Guet.silence(true, 8) && !Guet.silence(false, 23), "silence");
         ok("XBT".equals(Guet.kraken("BTC")) && "ETH".equals(Guet.kraken("ETH")), "noms Kraken");
+ java.util.List<double[]> b = new java.util.ArrayList<>();
+        long t0 = 1_790_000_100_000L, pas = 15 * 60_000L;
+        for (int i = 0; i < 100; i++) {  // baisse 80 bougies, puis forte hausse
+            double c = i < 80 ? 70 - i * .1 : 62 + (i - 80) * .4, av = i == 0 ? c : b.get(i - 1)[4];
+            b.add(new double[]{t0 + i * pas, av, Math.max(av, c) * 1.0005, Math.min(av, c) * .9995, c});
+        }
+        Trend s = Trend.lire(b.subList(0, 80), 15, t0 + 80 * pas), m = Trend.lire(b, 15, t0 + 100 * pas);
+        ok(s.sens == -1 && s.ligne > s.prix, "SELL : la ligne est au-dessus du prix");
+        ok(m.sens == 1 && m.ligne < m.prix && m.depuis > t0 + 80 * pas && m.depuis < t0 + 90 * pas, "BUY : la ligne est en dessous, et le changement est daté");
+        ok(Trend.lire(b, 15, t0 + 100 * pas - 1).depuis == m.depuis && Trend.lire(b.subList(0, 30), 15, t0 + 30 * pas).sens == 0 && Trend.lire(b, 15, t0 + 106 * pas).sens == 0, "bougie pas finie, trop courtes ou trop vieilles");
         System.out.println("Suivi en direct : calculs vérifiés");
     }
 }

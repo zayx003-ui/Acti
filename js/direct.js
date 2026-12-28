@@ -7,7 +7,7 @@ window.DIRECT = (() => {
   const pas = () => DUREES[duree][0] * 6e4;
   let t = 0, tour = 0, rates = 0, saut = 0; let occupe = false; const absents = new Set();
   const lire = async chemin => { const r = await fetch(API + chemin, { referrerPolicy: 'no-referrer', credentials: 'omit' }), j = await r.json(); if (j.error?.length) throw Error(j.error[0]); return j.result; };
-  const liste = () => [...new Set([...Object.keys(S.grille.cases), S.essai?.crypto].filter(k => k && !absents.has(k)))];
+  const liste = () => [...new Set(Object.keys(S.grille.cases).filter(k => k && !absents.has(k)))];
   const prix = k => vu[k] && Date.now() - vu[k][1] < 45e3 ? vu[k][0] : null, bougies = k => courbe[k]?.length > 3 ? courbe[k] : null;
   async function prendre() {
     const l = liste(); if (!l.length) return;

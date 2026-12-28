@@ -23,23 +23,38 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * Suivi en direct, si la personne l'a demandé. Regarde le prix chez Kraken (public, sans compte), et le compare aux ordres que la grille a laissés
+ * Suivi en direct, si la personne l'a demandé. Sert aussi à prévenir quand SuperTrend passe en BUY (voir Scalpeur). Regarde le prix chez Kraken (public, sans compte), et le compare aux ordres que la grille a laissés
  * chez Revolut X. Dès qu'un ordre est touché : une notification tout de suite, puis un passage du bot, qui confirme avec le vrai résultat.
  * Il ne connaît aucune clé Revolut X : il ne peut ni acheter, ni vendre.
  */
 public class Suivi extends Service {
     static final int FIXE = 7001, TOUCHE = 7100;
     private static volatile boolean marche;
-    private volatile Thread fil;
+    private volatile Thread fil, fil2;
     private PowerManager.WakeLock eveil;
+    private volatile Notification derniere;  // la dernière montrée
 
     static boolean voulu(Context c) {
         return c.getSharedPreferences("acti", MODE_PRIVATE).getBoolean("direct", false);
     }
 
+    /** Le service sert à deux choses : les ordres de la grille, et les signaux du scalping. */
+    static boolean utile(Context c) {
+        return voulu(c) || Scalpeur.voulu(c);
+    }
+
+    /** Un des deux vient d'être éteint : le service s'arrête s'il ne sert plus, ou change seulement de texte. */
+    static void reveiller(Context c) {
+        if (!marche) return;
+        if (!utile(c)) c.stopService(new Intent(c, Suivi.class));
+        else try {
+            c.startForegroundService(new Intent(c, Suivi.class));
+        } catch (RuntimeException e) { /* il tourne déjà */ }
+    }
+
     /** Ne fait rien si le suivi n'est pas demandé ou s'il tourne déjà. Android peut refuser quand l'appli est fermée : on réessaiera. */
     static void demarrer(Context c) {
-        if (!voulu(c) || marche) return;
+        if (!utile(c) || marche) return;
         try {
             c.startForegroundService(new Intent(c, Suivi.class));
         } catch (RuntimeException e) { /* prochain essai dans 15 minutes, ou à l'ouverture de l'appli */ }
@@ -61,11 +76,13 @@ public class Suivi extends Service {
     @Override
     public int onStartCommand(Intent i, int drapeaux, int id) {
         new Nouvelles(this).canaux(getSystemService(NotificationManager.class));
-        Notification n = fixe("Suivi en direct", "Je regarde les prix…", "Je regarde les prix…");
+        Scalpeur.canal(this);
+        Notification n = derniere != null ? derniere : fixe("Suivi en direct", "Je regarde les prix…", "Je regarde les prix…");
         if (Build.VERSION.SDK_INT >= 34) startForeground(FIXE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(FIXE, n);
-        if (i != null && "arret".equals(i.getAction())) getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("direct", false).apply();
-        if (!voulu(this)) {
+        if (i != null && "essai".equals(i.getAction())) new Scalpeur(this).essayer();
+        if (i != null && "arret".equals(i.getAction())) getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("direct", false).putString("scalp", "").apply();
+        if (!utile(this)) {
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return START_NOT_STICKY;
@@ -76,6 +93,8 @@ public class Suivi extends Service {
             eveil.setReferenceCounted(false);
             fil = new Thread(this::boucle);
             fil.start();
+            fil2 = new Thread(this::scalper);
+            fil2.start();
         }
         return START_STICKY;
     }
@@ -83,9 +102,8 @@ public class Suivi extends Service {
     @Override
     public void onDestroy() {
         marche = false;
-        Thread f = fil;
-        fil = null;
-        if (f != null) f.interrupt();
+        for (Thread f : new Thread[]{fil, fil2}) if (f != null) f.interrupt();
+        fil = fil2 = null;
         if (eveil != null && eveil.isHeld()) eveil.release();
         super.onDestroy();
     }
@@ -137,6 +155,29 @@ public class Suivi extends Service {
         return (Math.abs(x) < 0.05 ? "" : x < 0 ? "−" : "+") + nombre(Math.abs(x), 1) + " %";
     }
 
+    /** Les signaux SuperTrend, à part : une panne ici ne gêne pas le suivi de la grille. */
+    private void scalper() {
+        Scalpeur s = new Scalpeur(this);
+        int rates = 0;
+        while (marche && Thread.currentThread() == fil2) {
+            long pause = 20_000;
+            if (Scalpeur.voulu(this)) {
+                eveil.acquire(10 * 60_000L);
+                try {
+                    pause = Math.min(s.tour(), 20_000);  // on regarde souvent si la personne a changé de crypto
+                    rates = 0;
+                } catch (Exception e) {
+                    pause = Math.min(60_000L, 5_000L << Math.min(4, rates++));
+                }
+            }
+            try {
+                Thread.sleep(pause);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
     private void boucle() {
         Nouvelles nouvelles = new Nouvelles(this);
         SharedPreferences pref = getSharedPreferences("acti", MODE_PRIVATE);
@@ -165,9 +206,13 @@ public class Suivi extends Service {
                 }
                 String texte, court, titre = "Suivi en direct";
                 java.util.ArrayList<String[]> lignes = new java.util.ArrayList<>();
-                if (guet == null || guet.length() == 0) {
+                if (!voulu(this)) {
+                    titre = "Scalping surveillé";
+                    texte = court = "Je te préviens quand SuperTrend passe en BUY : " + Scalpeur.noms(this) + ".";
+                    pause = 20_000;
+                } else if (guet == null || guet.length() == 0) {
                     texte = court = "La grille n'a pas d'ordre en attente.";
-                    if (eveil.isHeld()) eveil.release();
+                    if (eveil.isHeld() && !Scalpeur.voulu(this)) eveil.release();
                     pause = attente > 0 ? 15_000 : 300_000;
                 } else {
                     eveil.acquire(10 * 60_000L);
@@ -233,7 +278,7 @@ public class Suivi extends Service {
                 rates = 0;
                 StringBuilder tout = new StringBuilder(titre + texte);
                 for (String[] l : lignes) tout.append(l[1]).append(l[2]).append(l[3]);
-                if (!tout.toString().equals(affiche)) nm.notify(FIXE, fixe(titre, court, texte, lignes));
+                if (!tout.toString().equals(affiche)) nm.notify(FIXE, derniere = fixe(titre, court, texte, lignes));
                 affiche = tout.toString();
             } catch (Exception e) {
                 pause = Math.min(300_000L, 30_000L << Math.min(4, rates++));

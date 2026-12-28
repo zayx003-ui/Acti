@@ -57,7 +57,7 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
-    static final int VERSION = 8;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
+    static final int VERSION = 9;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
     private ValueCallback<Uri[]> choixFichier;
     private String ecran = "";
@@ -162,7 +162,7 @@ public class Principale extends Activity {
     private void lireEcran(Intent i) {
         Uri u = i == null ? null : i.getData();
         String e = u == null || !"acti".equals(u.getScheme()) ? "" : String.valueOf(u.getLastPathSegment());
-        ecran = e.matches("Solde|Marché|Assistant|Argent") ? e : "";
+        ecran = e.matches("Solde|Marché|Assistant|Argent|Scalper") ? e : "";
     }
 
     @Override
@@ -343,7 +343,7 @@ public class Principale extends Activity {
             runOnUiThread(() -> {
                 getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("direct", oui).apply();
                 if (!oui) {
-                    stopService(new Intent(Principale.this, Suivi.class));
+                    Suivi.reveiller(Principale.this);
                     return;
                 }
                 Suivi.demarrer(Principale.this);
@@ -352,6 +352,34 @@ public class Principale extends Activity {
                         startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
                     } catch (RuntimeException e) { /* réglage absent : la page explique le chemin à la main */ }
                 }
+            });
+        }
+
+        /** Cryptos à surveiller avec SuperTrend. Vide : plus rien. Aucun montant ici. */
+        @JavascriptInterface
+        public void scalp(String l) {
+            if (l == null || l.length() > 1000) return;
+            runOnUiThread(() -> {
+                boolean avant = Scalpeur.voulu(Principale.this);
+                getSharedPreferences("acti", MODE_PRIVATE).edit().putString("scalp", l).apply();
+                if (l.isEmpty()) {
+                    if (avant) Suivi.reveiller(Principale.this);
+                    return;
+                }
+                Suivi.demarrer(Principale.this);
+                if (!avant && !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                    } catch (RuntimeException e) { /* réglage absent */ }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void scalpEssai() {
+            runOnUiThread(() -> {
+                Scalpeur.canal(Principale.this);
+                new Scalpeur(Principale.this).essayer();
             });
         }
 
