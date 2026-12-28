@@ -71,9 +71,13 @@ if adb root > /dev/null 2>&1; then
   printf '%s' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="scalp">[{&quot;k&quot;:&quot;SOL&quot;,&quot;n&quot;:&quot;Solana&quot;,&quot;m&quot;:15,&quot;v&quot;:false},{&quot;k&quot;:&quot;PEPE&quot;,&quot;n&quot;:&quot;Pepe&quot;,&quot;m&quot;:5,&quot;v&quot;:true}]</string></map>' > /tmp/acti.xml
   adb push /tmp/acti.xml /data/data/fr.acti.bot/shared_prefs/acti.xml > /dev/null
   qui=$(adb shell stat -c %u /data/data/fr.acti.bot | tr -d '\r'); adb shell chown "$qui:$qui" /data/data/fr.acti.bot/shared_prefs/acti.xml; adb shell restorecon /data/data/fr.acti.bot/shared_prefs/acti.xml
-  adb logcat -c; adb shell am start -W -n fr.acti.bot/.Principale > /dev/null; sleep 40
-  adb shell dumpsys notification --noredact > /tmp/notifs.txt; grep -q 'Je te préviens quand SuperTrend passe en BUY : Solana et Pepe' /tmp/notifs.txt
-  adb shell cat /data/data/fr.acti.bot/shared_prefs/acti.xml > /tmp/apres.xml; grep -q 'scalp_vu_SOL15' /tmp/apres.xml; grep -q 'scalp_vu_PEPE5' /tmp/apres.xml
+  adb logcat -c; adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 2; adb shell am start -W -n fr.acti.bot/.Principale > /dev/null
+  bon=non
+  for i in $(seq 18); do
+    sleep 6; adb shell dumpsys notification --noredact > /tmp/notifs.txt; adb shell cat /data/data/fr.acti.bot/shared_prefs/acti.xml > /tmp/apres.xml || true
+    if grep -q 'Je te préviens quand SuperTrend passe en BUY : Solana et Pepe' /tmp/notifs.txt && grep -q 'scalp_vu_SOL15' /tmp/apres.xml && grep -q 'scalp_vu_PEPE5' /tmp/apres.xml; then bon=oui; echo "scalping prêt après $((i * 6)) s"; break; fi
+  done
+  if [ "$bon" = non ]; then cat /tmp/apres.xml; grep -E 'android.(title|text)=' /tmp/notifs.txt | sort -u; adb logcat -d | grep -iE 'acti|ForegroundService' | tail -40; echo "::error::Scalping : rien n'est surveillé"; exit 1; fi
   adb shell am start-foreground-service -n fr.acti.bot/.Suivi -a essai > /dev/null; sleep 3
   adb shell dumpsys notification --noredact | grep -q 'BUY Solana (essai'
   adb exec-out screencap -p > android/sortie/scalp.png || true
