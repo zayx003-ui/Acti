@@ -124,6 +124,20 @@ class Passe(Base):
             self.assertEqual(r._bougies("BTC-EUR", cible), bon["BTC-EUR"][1])
         self.r.reprendre_passe(None)
 
+    def test_bougies_en_retard_ne_font_pas_attendre(self):
+        """Juste après l'heure pile, le bot ne dort pas : il finit vite et analysera au passage suivant."""
+        dodo, vrai = [], self.r._bougies
+        self.r.attendre = dodo.append
+        self.x.now = self.x.now // H * H + 60_000
+        self.r.e["heure_faite"] = 0
+        self.r._bougies = lambda p, c: vrai(p, c)[:-1]
+        self.r.passage()
+        self.assertEqual((dodo, self.r.e["heure_faite"], self.r.probleme), ([], 0, ""))
+        self.r._bougies = vrai
+        self.r.passage()
+        self.assertEqual((dodo, self.r.e["heure_faite"]), ([], self.x.now // H * H - H))
+        self.assertEqual(self.r.probleme, "")
+
     def test_une_crypto_sans_echange_ne_bloque_pas_les_autres(self):
         dodo = []
         self.r.attendre = dodo.append

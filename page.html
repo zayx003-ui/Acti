@@ -140,7 +140,7 @@ async function lire(vite){const j=await telecharger(vite);if(j.probleme)throw Er
  const b=b2t(j.d),sl=b.slice(0,16);let k=cle;if(!k||sel.join()!=sl.join())k=await faireCle(secret,sl,j.tours);
  let x;try{x=await ouvrir(k,b,'acti')}catch{throw Error('Mot de passe incorrect.')}
  cle=k;sel=sl;const pareil=S&&S.now,lu=JSON.parse(x);if(S&&lu.now<S.now)return;S=lu;suivreReglages();try{window.Acti?.notif(S.notif)}catch{}
- if(tour&&S.commandes.some(c=>c.id==tour.id)){tour=null;avis('À jour.')}if(attente){const r=S.commandes.find(c=>c.id==attente.id);if(r){if(r.type=='regler'&&r.ok)br=structuredClone(S.reglages);attente=null;avis(r.texte);vue(1);fete();return}}sous();if(pareil!==S.now){vue();fete()}}
+ if(tour&&(S.now>tour.t+2e4||S.commandes.some(c=>c.id==tour.id))){tour=null;avis('À jour.')}if(attente){const r=S.commandes.find(c=>c.id==attente.id);if(r){if(r.type=='regler'&&r.ok)br=structuredClone(S.reglages);attente=null;avis(r.texte);vue(1);fete();return}}sous();if(pareil!==S.now){vue();fete()}}
 
 /* --- commandes : chiffrées, puis confiées à GitHub --- */
 async function envoyer(type,extra={}){if(!lireJeton()){ecran='Réglages';vue(1);$('jeton-bloc')?.scrollIntoView();avis("Il faut d'abord relier la page à GitHub, une seule fois.");return}
@@ -188,7 +188,7 @@ window.IA={rapide:()=>!!lireCleIA(),prete:()=>!!lireCleIA()||!!lireJeton(),async
 let relu=0;
 /* La nouvelle version est prête : tout de suite si on n'est pas encore entré, sinon quand la personne veut. */
 if('serviceWorker'in navigator){const avait=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!avait)return;if(!S&&!$('mdp').value||S&&!$('vue').textContent.trim())location.reload();else{window.neuve=true;if(S)vue(1)}})}
-setInterval(async()=>{if(!S||Date.now()-relu<(attente||tour?3500:14500))return;relu=Date.now();try{await lire()}catch{}if(tour&&Date.now()-tour.t>300000){tour=null;vue(1)}if(attente&&Date.now()-attente.t>180000){if(attente.n<3){attente.n++;attente.t=Date.now();poster(attente.corps).catch(()=>{})}else{attente=null;avis("Pas de réponse du bot. Regarde l'onglet Actions sur GitHub.");vue(1)}}},2000);
+setInterval(async()=>{if(!S||Date.now()-relu<(attente||tour?3500:14500))return;relu=Date.now();try{await lire()}catch{}if(tour&&Date.now()-tour.t>300000){tour=null;vue(1)}if(attente&&Date.now()-attente.t>75000){if(attente.n<6){attente.n++;attente.t=Date.now();poster(attente.corps).catch(()=>{})}else{attente=null;avis("Pas de réponse du bot. Regarde l'onglet Actions sur GitHub.");vue(1)}}},2000);
 
 /* --- graphique --- */
 function graphe(c,k){let pts=c.courbe,t0=zoom=='jour'?S.now-864e5:zoom=='semaine'?S.now-7*864e5:0;const av=pts.filter(p=>p[0]<t0).at(-1);pts=pts.filter(p=>p[0]>=t0);if(av)pts=[[t0,av[1]],...pts];

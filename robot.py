@@ -503,7 +503,12 @@ class Robot:
                     self._courbe(p, self.client.bougies(p, cible - 170 * HEURE, self.now()))
             return
         choisies = [p for p in self.infos if p == "BTC-EUR" or p.split("-")[0] in self.e["reglages"]["cryptos"]]
-        self._analyser_lot(choisies, cible, 10)
+        if now - cible - HEURE < 20 * 60_000:  # Revolut X publie ses bougies en retard : on repassera, au lieu de faire attendre les ordres et les boutons
+            for p in choisies:
+                b = self._bougies(p, cible)
+                if not b or b[-1][0] < cible:
+                    return
+        self._analyser_lot(choisies, cible, 1)
         self.e["heure_faite"] = cible
         try:  # les autres cryptos : ensuite, et sans pouvoir gêner la suite
             autres = [p for p in self.infos if p not in choisies]
