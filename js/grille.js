@@ -100,9 +100,16 @@ window.GRILLE = (() => {
       <details class="jg-plus" ${ouvert ? 'open' : ''}><summary>Voir le détail</summary><div class="gr-t"><div class="seg">${ks.map(x => `<button data-gk="${x}" aria-pressed="${x === k}">${LOGO(x)}${ks.length > 2 ? x : nom(x)}</button>`).join('')}</div>${vrai ? '' : '<span class="petit doux">Aperçu</span>'}</div>${echelle(S, k)}
       ${vrai ? `<div class="duo"><div><small>Prochaine vente</small><b>${v >= 0 ? P(c.niveaux[v + 1]) : '—'}</b></div><div><small>Prochain achat</small><b>${a >= 0 ? P(c.niveaux[a]) : '—'}</b></div><div><small>Étages achetés</small><b>${pl} sur ${c.etages.length}</b></div><div><small>Cette grille</small><b>${G(c.gain)}</b></div></div>` : `<p class="petit doux">Si elle s’ouvrait maintenant : les étages pleins seraient achetés tout de suite, les vides en cas de baisse. Chacun se revend ${N(g.pas, 0)} % plus haut.</p>`}${vote(S, k)}</details>`;
   }
-  function ordres(S, n, tous = S.grille.mvts) {
-    const l = tous.slice(0, n); if (!l.length) return '<p class="doux">Aucun ordre pour l’instant.</p>';
-    return `<div class="liste">${l.map(([t, k, s, prix, eur, gain]) => `<div class="ligne entre ordre"><span class="sens ${s}">${s === 'achat' ? 'Achat' : 'Vente'}</span><span><b class="jg-n">${LOGO(k)}${nom(k)}</b><br><span class="petit doux">à ${P(prix)}, ${D(t)}</span></span><span class="n"><b>${A(eur)}</b>${gain == null ? '' : `<br><span class="petit">${G(gain)}</span>`}</span></div>`).join('')}</div>`;
+  /* Tous les ordres, ceux de la grille et ceux du Scalper, chacun avec son étiquette. */
+  const src = q => `<span class="src ${q}">${q === 'scalp' ? 'Scalper' : 'Grille'}</span>`;
+  function mouvements(S, q = 'tous') {
+    const p = S.scalp?.pos, sc = S.reel.trades.filter(t => t.strategie === 'supertrend').flatMap(t => { const k = t.paire.split('-')[0]; return [[t.entree, k, 'achat', t.entree_prix, t.paye, null, 'scalp'], [t.sortie, k, 'vente', t.sortie_prix, t.recu, t.pnl, 'scalp']]; });
+    if (p) sc.push([p.entree, p.k, 'achat', p.entree_prix, p.paye, null, 'scalp']);
+    return [...(q === 'scalp' ? [] : S.grille.mvts.map(m => [...m.slice(0, 6), 'grille'])), ...(q === 'grille' ? [] : sc)].sort((a, b) => b[0] - a[0]);
+  }
+  function ordres(S, n, q) {
+    const l = mouvements(S, q).slice(0, n); if (!l.length) return '<p class="doux">Aucun ordre pour l’instant.</p>';
+    return `<div class="liste">${l.map(([t, k, s, prix, eur, gain, d]) => `<div class="ligne entre ordre"><span class="sens ${s}">${s === 'achat' ? 'Achat' : 'Vente'}</span><span><b class="jg-n">${LOGO(k)}${E(S.scalp?.noms?.[k] || nom(k))}</b>${src(d)}<br><span class="petit doux">${prix ? `à ${P(prix)}, ` : ''}${D(t)}</span></span><span class="n"><b>${A(eur)}</b>${gain == null ? '' : `<br><span class="petit">${G(gain)}</span>`}</span></div>`).join('')}</div>`;
   }
   /* Commencer sans attendre le vote : seulement au rythme calme, et seulement pour une crypto qui a beaucoup baissé. */
   let depart = lit('depart') === 'elan'; const prets = S => Object.keys(S.grille.cases).filter(k => !S.grille.cases[k].niveaux.length && S.grille.votes[k]?.n < S.grille.oui && S.grille.votes[k].chute >= S.grille.chute && S.grille.cases[k].motif !== 'Prix sorti par le bas');
@@ -119,5 +126,5 @@ window.GRILLE = (() => {
     const g = S.grille, c = S.reel;
     return `LA GRILLE (vrais euros) : ${c.actif ? 'allumée' : 'éteinte'}${c.raison && !c.actif ? ` (${c.raison})` : ''}. Départ ${A(c.somme)}, maintenant ${A(c.valeur)}, écart ${A(c.valeur - c.somme)}. ${c.nb} ventes, ${c.gagnants} gagnantes. ${Object.keys(g.cases).map(k => { const x = g.cases[k], v = g.votes[k]; return `${nom(k)} : ${x.niveaux.length ? `grille ouverte, ${x.etages.filter(e => e.plein).length} étages achetés sur ${x.etages.length}, de ${court(x.niveaux[0])} à ${court(x.niveaux.at(-1))} euros${x.elan ? ', commencée sans attendre le vote' : ''}` : 'grille fermée'}${v?.n != null ? `, vote ${v.n} sur 3 (${v.n >= g.oui ? 'oui' : 'non'})` : ''}.`; }).join(' ')} Derniers ordres : ${g.mvts.slice(0, 4).map(m => `${m[2]} ${nom(m[1])} à ${court(m[3])} euros`).join(' ; ') || 'aucun'}. Somme minimum : ${N(Math.ceil(g.minimum), 0)} euros.${window.SCALP?.faits(S) || ''}`;
   }
-  return { heures, enVie, vif, mot, quand, prets, elan, partir, RISQUE, nom, bot, vivre, carte, ordres, choisir, faits, vote, mini };
+  return { heures, enVie, vif, mot, quand, prets, elan, partir, RISQUE, nom, bot, vivre, carte, ordres, src, choisir, faits, vote, mini };
 })();
