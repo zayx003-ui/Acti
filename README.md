@@ -10,7 +10,7 @@ Prix et ordres **Revolut X** uniquement, en vrai argent. La grille est éteinte 
 
 **À l'écran** : une jauge par crypto, en pourcentage du prix de départ, avec ce qu'il faut de hausse pour vendre et de baisse pour acheter. Le prix à l'écran vient de Kraken, toutes les 10 secondes, car Revolut X n'autorise pas une page web à lire les siens ; le bot, lui, n'utilise que Revolut X.
 
-**PEPE** : 100 € inventés, à part, jamais le vrai compte (`signaux.py`). Des signaux BUY / SELL en bougies de 15 minutes : un trou (FVG) dans la zone OTE, la tendance d'une heure, une bougie de la bonne couleur, un gain d'au moins 2 fois la perte. Mise de 20 %, levier × 2, 5, 10 ou 20, frais, écart et coût de garde compris.
+**Scalper** : l'indicateur SuperTrend (10, 3) dit BUY ou SELL sur Solana, XRP ou BNB, en bougies de 5, 15 ou 30 minutes ; jamais une crypto de la grille. C'est la personne qui appuie sur BUY et choisit la somme (`scalp.py`). Le bot revérifie sur les prix de Revolut X, achète, puis pose un stop sur la ligne verte ; le stop monte avec elle. Il vend si SuperTrend passe en SELL. L'argent de la grille est réservé. PEPE y est en argent virtuel, seulement dans la page (`js/scalp.js`). Le téléphone prévient quelques secondes après la bougie qui passe en BUY.
 
 - **Page** : https://zayx003-ui.github.io/Acti/ (mot de passe demandé)
 - **Appli Android** : https://github.com/zayx003-ui/Acti/releases/download/appli/ACTI.apk
