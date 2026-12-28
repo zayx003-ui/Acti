@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      url: ${{ steps.essai.outputs.page_url || steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - name: Prendre la dernière version qui a réussi tous les tests
@@ -94,7 +94,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+      - id: essai
+        continue-on-error: true  # GitHub ne retrouve pas toujours tout de suite la page qu'on vient de lui donner
+        uses: actions/deploy-pages@v5
+      - if: steps.essai.outcome == 'failure'
+        run: sleep 12
       - id: pages
+        if: steps.essai.outcome == 'failure'
         uses: actions/deploy-pages@v5
       - name: Préparer le passage suivant
         if: always()
