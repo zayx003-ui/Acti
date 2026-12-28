@@ -44,6 +44,7 @@
         <service android:name=".Suivi" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Compare le prix public d'une crypto aux ordres de la personne, pour la prévenir tout de suite"/>
         </service>
+        <receiver android:name=".Suivi$Reveil" android:exported="false"/>
         <receiver android:name=".Suivi$Allumage" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

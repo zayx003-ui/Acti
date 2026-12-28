@@ -52,8 +52,18 @@ PY
   echo "toucher : $(cat "$RUNNER_TEMP/tap")"; adb shell input tap $(cat "$RUNNER_TEMP/tap") || true; sleep 3
   adb exec-out screencap -p > android/sortie/notif2.png || true
   adb shell cmd statusbar collapse; sleep 1
-  adb shell input keyevent 26  # écran éteint : le suivi continue
-  sleep 70
+  # Écran éteint, sur batterie, puis sommeil profond : le téléphone doit pouvoir dormir, et l'alarme doit continuer à faire regarder les prix.
+  adb shell dumpsys power | grep -q "PARTIAL_WAKE_LOCK.*'acti:suivi'" || { echo "::error::Branché, le suivi devrait rester vigilant"; exit 1; }
+  adb shell dumpsys battery unplug; adb shell input keyevent 26; sleep 75
+  adb shell dumpsys deviceidle force-idle deep || true; adb logcat -c; libre=0
+  for i in $(seq 40); do sleep 5; adb shell dumpsys power | grep -q "PARTIAL_WAKE_LOCK.*'acti:suivi'" || libre=$((libre + 1)); done
+  regards=$(adb logcat -d -s ActiSuivi | grep -c 'regard grille' || true)
+  echo "écran éteint : téléphone libre de dormir $libre fois sur 40, regards en 3 min 30 : $regards"
+  adb shell dumpsys alarm | grep -m3 'Suivi\$Reveil' || true; adb shell dumpsys deviceidle get deep
+  [ "$libre" -ge 32 ] && [ "$regards" -ge 2 ] && [ "$regards" -le 4 ] || { echo "::error::Économie de batterie : $libre/40, $regards regards"; adb logcat -d -s ActiSuivi; exit 1; }
+  adb logcat -c; adb shell dumpsys deviceidle unforce; adb shell input keyevent KEYCODE_WAKEUP; sleep 6
+  adb logcat -d -s ActiSuivi | grep -q 'regard grille' || { echo "::error::Écran rallumé : prix pas relus"; exit 1; }
+  adb shell dumpsys battery reset; echo "::notice::Économie de batterie : dort entre deux regards, même en sommeil profond, et relit les prix quand l'écran se rallume"
   adb shell dumpsys activity services fr.acti.bot | grep -q 'isForeground=true'
   adb exec-out screencap -p > android/sortie/suivi.png || true
   adb shell am start-foreground-service -n fr.acti.bot/.Suivi -a arret > /dev/null

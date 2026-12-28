@@ -57,7 +57,7 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
-    static final int VERSION = 10;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
+    static final int VERSION = 11;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
     private ValueCallback<Uri[]> choixFichier;
     private String ecran = "";
@@ -402,6 +402,18 @@ public class Principale extends Activity {
                 Scalpeur.canal(Principale.this);
                 new Scalpeur(Principale.this).essayer();
             });
+        }
+
+        /** Économie de batterie : écran éteint, le téléphone dort entre deux regards du suivi. */
+        @JavascriptInterface
+        public void eco(boolean oui) {
+            getSharedPreferences("acti", MODE_PRIVATE).edit().putBoolean("eco", oui).apply();
+            Suivi.secouer();
+        }
+
+        @JavascriptInterface
+        public boolean ecoEtat() {
+            return Suivi.eco(Principale.this);
         }
 
         @JavascriptInterface
