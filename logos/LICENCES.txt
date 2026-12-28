@@ -1,4 +1,4 @@
 Logos des cryptos, seulement pour les reconnaître dans l'appli. Chaque logo appartient à son projet.
 - cryptocurrency-icons 0.18.1, https://github.com/spothq/cryptocurrency-icons : CC0 1.0 (domaine public)
 - @web3icons/core 4.1.1, https://github.com/0xa3k5/web3icons : licence MIT
-- Les cryptos absentes de ces paquets, et PEPE, ont une simple pastille avec leur nom.
+- HYPE, ENA, ONDO, VVV, TRUMP et PEPE n'ont pas d'icône libre utilisable : petits dessins faits pour ACTI, ce ne sont pas leurs logos officiels.
