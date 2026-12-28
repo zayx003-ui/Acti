@@ -114,6 +114,7 @@ ${X.compagnons}<g class="zzz"><path d="M88 26h8l-8 9h8"/><path d="M100 10h10l-10
   setInterval(() => { if (document.hidden || calme.matches || Date.now() < fin + 400) return; if (etat || prise) return; if (Math.random() < .6) jouer(tirer()); }, 2600);
 
   window.PEPITE = {
+    dessin: DESSIN, tenue: () => el.dataset.t || '',
     jouer, dire, son, vibre, ouvrirChat,
     sons: bruit, regler(oui) { ecrire('pepite.son', oui ? 'oui' : 'non'); if (oui) son('pop'); },
     /* tenue : '', noel, halloween, fete, nuit, couronne ; antenne : penchée selon le marché */

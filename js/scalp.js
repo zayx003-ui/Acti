@@ -48,12 +48,12 @@ window.SCALP = (() => {
   }
   const gainPepe = prix => { const p = e.pos, q = p.somme * (1 - FRAIS) / p.prix; return q * prix * (1 - FRAIS) - p.somme; };
   function vendrePepe(prix, t, motif) {
-    const g = gainPepe(prix); e.trades = [{ entree: e.pos.t, sortie: t, paye: e.pos.somme, pnl: g, motif }, ...e.trades].slice(0, 30); e.total += g; e.nb++; if (g > 0) e.gagnants++; e.pos = null; garder(); prevenir();
+    const g = gainPepe(prix); e.trades = [{ entree: e.pos.t, sortie: t, paye: e.pos.somme, pnl: g, motif }, ...e.trades].slice(0, 300); e.total += g; e.nb++; if (g > 0) e.gagnants++; e.pos = null; garder(); prevenir();
     if (window.PAGE?.ecran() === 'Scalper') vue(1);
   }
 
   function graphe() {
-    const d = vus[cle()], z = lire(); if (!d || !z) return `<div class="bou vide petit doux">${rates > 2 ? 'Kraken ne répond pas. Je réessaie.' : 'Les bougies arrivent…'}</div>`;
+    coin = null; const d = vus[cle()], z = lire(); if (!d || !z) return `<div class="bou vide petit doux">${rates > 2 ? 'Kraken ne répond pas. Je réessaie.' : 'Les bougies arrivent…'}</div>`;
     const pas = minutes() * 6e4, tous = d.b.slice(-MONTRE), de = d.b.length - tous.length, st = i => z.s[Math.min(i, z.s.length - 1)], pos = reel() ? X()?.pos : e.pos, en = pos && (pos.entree_prix || pos.prix);
     const yp0 = d.prix, lig = tous.map((_, i) => st(de + i)?.[1]).filter(Boolean), L = 340, H = 236, D = 58, lo = Math.min(...tous.map(x => x[3]), ...lig), hi = Math.max(...tous.map(x => x[2]), ...lig), y = v => 26 + (H - 70) * (hi - v) / (hi - lo || 1), l = (L - D) / tous.length, f = v => v.toFixed(1);
     const bou = tous.map(([, o, u, v, c], i) => { const g = i * l + l / 2, w = Math.max(1.6, l * .68), a = y(Math.max(o, c)); return `<g class="${c >= o ? 'up' : 'dn'}"><rect x="${f(g - .4)}" y="${f(y(u))}" width=".8" height="${f(Math.max(.8, y(v) - y(u)))}"/><rect x="${f(g - w / 2)}" y="${f(a)}" width="${f(w)}" height="${f(Math.max(1, y(Math.min(o, c)) - a))}"/></g>`; }).join('');
@@ -63,15 +63,42 @@ window.SCALP = (() => {
       if (neuf) { if (cour) traits += `<path class="st ${sens > 0 ? 'h' : 'b'}" d="${cour}"/>`; if (sens && de + i < z.s.length) { const h = q[0] > 0, xx = Math.max(17, Math.min(L - D - 17, g)), yy = Math.max(2, Math.min(H - 32, h ? y(q[1]) + 6 : y(q[1]) - 22)); mots += `<g class="sg ${h ? 'up' : 'dn'}"><rect x="${f(xx - 17)}" y="${f(yy)}" width="34" height="16" rx="3"/><text x="${f(xx)}" y="${f(yy + 12)}" text-anchor="middle">${h ? 'BUY' : 'SELL'}</text></g>`; } cour = `M${f(g)} ${f(y(q[1]))}`; sens = q[0]; }
       else cour += `L${f(g)} ${f(y(q[1]))}`;
     }); traits += `<path class="st ${sens > 0 ? 'h' : 'b'}" d="${cour}"/>`;
+    /* Pépite montre l'achat : elle se met du côté où elle cache le moins de bougies. */
+    coin = null; if (en && pos.entree || en && pos.t) {
+      const t = pos.entree || pos.t, i = tous.findLastIndex(x => x[0] <= t), avant = i < 0, X0 = avant ? 3 : i * l + l / 2, Y0 = Math.max(8, Math.min(H - 30, y(en))), W = 38, T = 54, M = L - D;
+      const vide = (a, b) => tous.reduce((n, x, j) => { const g = j * l + l / 2; return n + (g > a - 2 && g < a + W + 2 && y(x[2]) < b + T && y(x[3]) > b ? 2 : 0) + (lig[j] && g > a && g < a + W && y(st(de + j)?.[1]) > b && y(st(de + j)?.[1]) < b + T ? 1 : 0); }, 0);
+      const l0 = [[X0 + 12, Y0 + 10], [X0 + 12, Y0 - T - 8], [X0 - W - 12, Y0 + 10], [X0 - W - 12, Y0 - T - 8], [X0 + 26, Y0 - 24], [X0 - W - 26, Y0 - 24], [X0 + 34, Y0 + 24], [X0 - W - 34, Y0 - T - 24]].map(([a, b]) => [Math.max(0, Math.min(M - W, a)), Math.max(0, Math.min(H - T - 16, b))]).filter(([a, b]) => X0 < a - 4 || X0 > a + W + 4 || Y0 < b - 4 || Y0 > b + T + 4);
+      const [a, b] = l0.sort((p, q) => vide(...p) - vide(...q))[0] || [Math.min(M - W, X0 + 12), 20], dr = X0 > a + W / 2, k = W / 120, ex = dr ? a + W - 31 * k : a + 31 * k, ey = b + 78 * k, dx = (X0 - ex) * (dr ? -1 : 1), dy = Y0 - ey;
+      coin = { a: a / L * 100, b: b / H * 100, w: W / L * 100, dr, ang: Math.atan2(-dx, dy) * 180 / Math.PI, t: avant ? `avant ${heure(tous[0][0])}` : `vers ${heure(Math.round(t / 3e5) * 3e5)}` };
+      const lg = Math.hypot(dx, dy) || 1, f0 = Math.min(.8, 15 / lg); mots += `<path class="mont" d="M${f(ex + (X0 - ex) * f0)} ${f(ey + (Y0 - ey) * f0)}L${f(X0)} ${f(Y0)}"/><circle class="ici" cx="${f(X0)}" cy="${f(Y0)}" r="3.5"/>`;
+    }
     const eti = (v, yy, c) => `<rect class="${c}" x="${L - D + 2}" y="${f(yy - 9)}" width="${D - 2}" height="18" rx="2"/><text class="et-t" x="${L - D / 2 + 1}" y="${f(yy + 4)}" text-anchor="middle" textLength="${Math.min(D - 8, court(v).length * 6.4)}" lengthAdjust="spacingAndGlyphs">${court(v)}</text>`, yl = y(z.ligne), yl2 = Math.abs(yl - yp) < 19 ? yp + (yl >= yp ? 19 : -19) : yl;
-    return `<div class="bou sig"><svg viewBox="0 0 ${L} ${H}" role="img" aria-label="${nom(crypto_())}, bougies de ${minutes()} minutes. SuperTrend est en ${z.sens > 0 ? 'BUY' : 'SELL'}.">${bou}${traits}${mots}${en && en > lo && en < hi ? `<path class="ent" d="M0 ${f(y(en))}H${L - D}"/><text x="${L - D - 2}" y="${f(y(en) + (y(en) - 14 < yp && y(en) > yp ? 13 : -4))}" text-anchor="end">Ton achat</text>` : ''}<path class="fin" d="M0 ${f(yp)}H${L - D + 2}"/>${eti(z.ligne, yl2, z.sens > 0 ? 'et-h' : 'et-b')}${eti(d.prix, yp, 'et-p')}<text x="0" y="${H - 3}">${heure(tous[0][0])}</text><text x="${L - D}" y="${H - 3}" text-anchor="end">maintenant</text></svg></div>`;
+    return `<div class="bou sig"><svg viewBox="0 0 ${L} ${H}" role="img" aria-label="${nom(crypto_())}, bougies de ${minutes()} minutes. SuperTrend est en ${z.sens > 0 ? 'BUY' : 'SELL'}.">${bou}${traits}${mots}${en && en > lo && en < hi ? `<path class="ent" d="M0 ${f(y(en))}H${L - D}"/><text x="${L - D - 2}" y="${f(y(en) + (y(en) - 14 < yp && y(en) > yp ? 13 : -4))}" text-anchor="end">Ton achat</text>` : ''}<path class="fin" d="M0 ${f(yp)}H${L - D + 2}"/>${eti(z.ligne, yl2, z.sens > 0 ? 'et-h' : 'et-b')}${eti(d.prix, yp, 'et-p')}<text x="0" y="${H - 3}">${heure(tous[0][0])}</text><text x="${L - D}" y="${H - 3}" text-anchor="end">${heure(Date.now())}</text></svg></div>`;
+  }
+  let coin = null;
+  function montrer() {
+    const z = document.getElementById('sc-pp'); if (!z) return; const la = coin && document.querySelector('#sc-g svg') && window.PEPITE?.dessin && PEPITE.affiche(); z.hidden = !la; if (!la) return;
+    if (!z.firstChild) z.innerHTML = `<span class="pep" data-a="montrer">${PEPITE.dessin}</span><b></b>`;
+    const p = z.firstChild; p.dataset.t = PEPITE.tenue(); z.style.cssText = `left:${coin.a.toFixed(2)}%;top:${coin.b.toFixed(2)}%;width:${coin.w.toFixed(2)}%`; p.style.setProperty('--ang', coin.ang.toFixed(0) + 'deg'); p.classList.toggle('dr', coin.dr); if (z.lastChild.textContent !== coin.t) z.lastChild.textContent = coin.t; z.setAttribute('aria-label', `Acheté ${coin.t}`);
   }
   const duree = t => { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${Math.floor(m / 1440)} j`; };
+  /* « 14:00 (7 h 30) », ou « hier 23:45 (…) ». */
+  const depuis = t => { const j = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5); return `${j === 0 ? '' : j === 1 ? 'hier ' : new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ', '}${heure(t)} (${duree(t)})`; };
+  /* Le témoin du direct, et le temps avant la prochaine bougie. Les bougies commencent à heure fixe : 21:15, 21:30… */
+  const direct = () => { const d = vus[cle()], ok = d && Date.now() - d.t < 3e4; return [ok, d ? `${ok ? 'Kraken en direct' : 'Kraken ne répond pas, dernier prix'}, ${new Date(d.t).toLocaleTimeString('fr-FR')}` : 'Connexion à Kraken…']; };
+  const reste = () => { const pas = minutes() * 6e4, s = Math.ceil((pas - Date.now() % pas) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  let bougie = 0;
+  function seconde() {
+    const a = document.getElementById('sc-t'); if (!a || document.hidden || typeof S !== 'object' || !S?.scalp) return;
+    const [ok, t] = direct(); a.querySelector('i').hidden = !ok; a.querySelector('.sc-d span').textContent = t; a.querySelector('b').textContent = reste();
+    const n = Math.floor((Date.now() - 1500) / (minutes() * 6e4)); if (bougie && n !== bougie) { const d = vus[cle()]; if (d) d.t = Math.min(d.t, Date.now() - 7e3); saut = 0; battre(); } bougie = n;  // une bougie vient de finir : on relit tout de suite
+  }
+  setInterval(seconde, 1000);
   function etat() {
     const z = lire(), pos = reel() ? X()?.pos : e.pos; if (!z) return '<p class="sg-e"><b>Un instant…</b></p>';
-    if (z.sens < 0) return `<p class="sg-e moins"><b>SELL</b></p><p>Ça baisse depuis ${duree(z.depuis)}. ${pos ? 'La sortie se fait toute seule.' : '<b>Il faut attendre.</b>'}</p>${pos ? '' : `<p class="petit doux">Le bouton s’allume quand une bougie finit au-dessus de ${court(z.ligne)} €.</p>`}`;
+    if (z.sens < 0) return `<p class="sg-e moins"><b>SELL</b></p><p>Ça baisse depuis ${depuis(z.depuis)}. ${pos ? 'La sortie se fait toute seule.' : '<b>Il faut attendre.</b>'}</p>${pos ? '' : `<p class="petit doux">Le bouton s’allume quand une bougie finit au-dessus de ${court(z.ligne)} €.</p>`}`;
     const tard = z.age >= VIEUX;
-    return `<p class="sg-e plus"><b>BUY</b></p><p>${pos ? `Ça monte depuis ${duree(z.depuis)}. Tu gardes.` : tard ? `Ça monte depuis ${duree(z.depuis)} : <b>c’est tard.</b> Mieux vaut attendre le prochain BUY.` : '<b>C’est le bon moment</b>, le signal vient d’arriver. À toi de décider.'}</p>${pos ? '' : `<p class="petit doux">Stop sur la ligne verte : ${court(z.ligne)} € (${pc(z.ligne / z.prix - 1)}).</p>`}`;
+    return `<p class="sg-e plus"><b>BUY</b></p><p>${pos ? `Ça monte depuis ${depuis(z.depuis)}. Tu gardes.` : tard ? `Ça monte depuis ${depuis(z.depuis)} : <b>c’est tard.</b> Mieux vaut attendre le prochain BUY.` : '<b>C’est le bon moment</b>, le signal vient d’arriver. À toi de décider.'}</p>${pos ? '' : `<p class="petit doux">Stop sur la ligne verte : ${court(z.ligne)} € (${pc(z.ligne / z.prix - 1)}).</p>`}`;
   }
   /* D'où vient « disponible » : les euros libres de Revolut X, moins ceux que la grille attend d'utiliser. */
   function dispo() {
@@ -106,11 +133,12 @@ window.SCALP = (() => {
   function prises(x) { const l = Object.keys(x.noms).filter(c => S.grille.cases[c] || S.reglages.grille.includes(c)).map(nom); return l.length ? `En gris : ${l.join(' et ')}, déjà ${l.length > 1 ? 'utilisés' : 'utilisé'} par ta grille.` : ''; }
   function page() {
     const x = X(); if (!x) return '<p class="doux">Le bot prépare cette page. Reviens dans quelques minutes.</p>'; if (!e.choisie && x.libre >= x.min && x.libre < e.somme.reel) e.somme.reel = Math.floor(x.libre * 10) / 10; const r = reel(), k = crypto_(), pos = r ? x.pos : e.pos, bt = bouton(), fige = pos || r && x.cherche ? 'disabled' : '', t = r ? x.trades : e.trades, tot = r ? x.gagne : e.total, nb = r ? x.nb : e.nb, ga = r ? x.gagnants : e.gagnants;
-    setTimeout(battre, 40);
+    setTimeout(() => { montrer(); battre(); }, 40);
     return `<div class="seg" role="group" aria-label="Argent">${[['reel', 'Vrai argent'], ['pepe', 'Pepe virtuel']].map(([v, n]) => `<button data-sm="${v}" aria-pressed="${e.mode === v}">${n}</button>`).join('')}</div>
       ${r ? `<div class="puces">${Object.keys(x.noms).map(c => `<button data-sk="${c}" aria-pressed="${c === k}" ${c === k || x.possibles.includes(c) ? fige : 'disabled'}>${LOGO(c)}${E(nom(c))}</button>`).join('')}</div>${prises(x) ? `<p class="petit doux">${prises(x)}</p>` : ''}` : ''}
       <div class="jg sc"><div class="ligne entre"><b class="jg-n">${LOGO(k)}${E(nom(k))}</b><div class="seg" role="group" aria-label="Durée d’une bougie">${x.minutes.map(m => `<button data-sd="${m}" aria-pressed="${m === minutes()}" ${fige}>${m} min</button>`).join('')}</div></div>
-      <div id="sc-g">${graphe()}</div><div id="sc-e" aria-live="polite">${etat()}</div></div>
+      <p class="petit doux sc-t" id="sc-t"><span class="sc-d"><i class="vif" ${direct()[0] ? '' : 'hidden'}></i><span>${direct()[1]}</span></span><span class="sc-n">Prochaine bougie <b>${reste()}</b></span></p>
+      <div class="sc-z"><div id="sc-g">${graphe()}</div><div id="sc-pp" role="img" hidden></div></div><div id="sc-e" aria-live="polite">${etat()}</div></div>
       ${pos ? `<h2>Ton trade</h2><div id="sc-p">${position()}</div>` : r && x.cherche ? '<div class="dit"><h3>Achat en cours de vérification</h3><p class="petit doux">Le bot regarde chez Revolut X si l’ordre est passé.</p></div>' : `<h2>Combien ?</h2><div class="somme"><input id="sc-s" inputmode="decimal" aria-label="Somme en euros" value="${String(e.somme[e.mode]).replace('.', ',')}"><b style="font-size:26px">€</b></div><p class="petit" id="sc-a" style="margin:8px 0 14px">${aide()}</p>${r ? `<button data-a="passage" class="sc-r" ${attente ? 'disabled' : ''}>${attente ? 'Le bot travaille…' : `Relire mon solde (lu à ${heure(S.solde?.t || S.now)})`}</button>` : ''}
       <button data-sc="buy" id="sc-b" class="fort large sc-buy" ${bt[1] ? '' : 'disabled'}>${bt[0]}</button>${r ? '<p class="petit doux" style="margin-top:8px">C’est ton vrai argent. L’ordre part en une à deux minutes, au prix de ce moment-là.</p>' : ''}`}
       ${notif()}
@@ -119,7 +147,7 @@ window.SCALP = (() => {
   }
   function vivre() {
     const p = i => document.getElementById(i); if (!p('sc-g')) return; const met = (i, h) => { const z = p(i); if (z && z.innerHTML !== h) z.innerHTML = h; };
-    met('sc-g', graphe()); met('sc-e', etat()); if (p('sc-p') && !p('sc-p').querySelector(':active')) met('sc-p', position()); met('sc-a', aide()); const b = p('sc-b'); if (b) { const [t, ok] = bouton(); b.disabled = !ok; b.textContent = t; }
+    met('sc-g', graphe()); montrer(); met('sc-e', etat()); if (p('sc-p') && !p('sc-p').querySelector(':active')) met('sc-p', position()); met('sc-a', aide()); const b = p('sc-b'); if (b) { const [t, ok] = bouton(); b.disabled = !ok; b.textContent = t; }
   }
   async function battre() {
     if (typeof S !== 'object' || !S?.scalp || document.hidden || window.PAGE?.ecran() !== 'Scalper' || occupe) return; if (saut > 0) { saut--; vivre(); return; }
