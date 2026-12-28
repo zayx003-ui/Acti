@@ -55,7 +55,17 @@
     const d = new Date(), b = S.reel.btc0, prix = S.marche.find(x => x.paire === 'BTC-EUR')?.bid; if (d.getDay() === 0 && S.reel.actif && b && prix && unJour('btc')) { const bot = 100 * (S.reel.valeur / S.reel.somme - 1), btc = 100 * (prix / b.prix - 1); dire(`La grille ${N(bot, 1)} %, Bitcoin ${N(btc, 1)} %. ${bot > btc ? 'Elle mène !' : 'Le Bitcoin mène.'}`, 8000); }
   }
 
+  /* De temps en temps, il sort sa pancarte quand une crypto chute fort. La même pas plus d'une fois toutes les 3 heures. */
+  const CHUTE = -5;
+  function chute() {
+    if (!pret || document.hidden || PEPITE.ouvert() || PEPITE.occupe() || typeof S !== 'object' || !S || document.querySelector('dialog[open]')) return;
+    const l = bouge('j').filter(x => x.v != null && x.v <= CHUTE).sort((a, b) => a.v - b.v).map(x => [x.paire.split('-')[0], x.v]).filter(([k]) => Date.now() - (+lire('t.panc.' + k) || 0) > 108e5);
+    if (!l.length || !auPlus('panc', 9e5)) return; const [k, v] = l[0]; ecrire('t.panc.' + k, Date.now()); PEPITE.pancarte(k, v); dire(`${GRILLE.nom(k)} chute, chef.`, 5000);
+  }
+  setInterval(chute, 2e4);
+
   window.VIE = {
+    chute,
     trades, niveau, lire, ecrire, auPlus, unJour,
     bonjour, nouvelles, habiller, dire,
     page(e) { if (pret && !PEPITE.occupe()) { const m = marche(), a = { Solde: 'pieces', Marché: m < -1 ? 'pluie' : m > 1 ? 'surf' : 'yoyo', Historique: 'journal', Graphiques: 'telescope', Statistiques: 'jongle', Risque: 'boxe', Badges: 'applaudit', Jeux: 'manette', Jour: 'cafe', Actus: 'journal', État: 'telescope', Assistant: 'reverence', Intelligence: 'bouclier' }[e]; if (a && auPlus('geste.' + e, 6e4)) setTimeout(() => PEPITE.jouer(a), 900); } if (pret && PAGES[e] && unJour('page.' + e)) dire(PAGES[e], 3000); },
