@@ -124,7 +124,13 @@ window.SCALP = (() => {
   async function battre() {
     if (typeof S !== 'object' || !S?.scalp || document.hidden || window.PAGE?.ecran() !== 'Scalper' || occupe) return; if (saut > 0) { saut--; vivre(); return; }
     const d = vus[cle()]; if (d && Date.now() - d.t < 6e3) return vivre(); occupe = true;
-    try { await prendre(); rates = 0; if (!reel()) suivrePepe(); } catch { saut = Math.min(6, ++rates); } finally { occupe = false; } vivre();
+    try { await prendre(); rates = 0; if (!reel()) suivrePepe(); } catch { saut = Math.min(6, ++rates); } finally { occupe = false; } vivre(); sortir();
+  }
+  /* Un vrai scalp est ouvert et c'est passé en SELL, ou le stop est touché : on réveille le bot tout de suite, sans attendre son prochain passage. */
+  let dit = '';
+  function sortir() {
+    const p = reel() && X()?.pos, z = p && lire(); if (!z || p.vente || !(z.sens < 0 || z.prix <= p.stop) || !lireJeton() || window.PAGE.occupe()) return;
+    const c = `${p.entree}:${Math.floor(Date.now() / 3e5)}`; if (dit === c) return; dit = c; avis('C’est passé en SELL. Le bot vend, une à deux minutes…', 1); envoyer('passage');
   }
   setInterval(battre, 7e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) battre(); });
   addEventListener('load', () => setTimeout(prevenir, 15e3));
