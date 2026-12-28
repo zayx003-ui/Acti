@@ -47,7 +47,7 @@ UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "AL
                         "SPX", "ETC", "TRUMP", "MAGIC"]  # les 4 dernières le 27/12/2026 : sur 23 restantes, les seules avec un écart et des échanges corrects
 TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
-APK = 9  # version de l'appli Android attendue par la page (voir Principale.VERSION)
+APK = 10  # version de l'appli Android attendue par la page (voir Principale.VERSION)
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
@@ -857,6 +857,30 @@ class Robot:
                 "noms": {**S.NOMS, "grille": "Grille", "supertrend": "Scalping SuperTrend"}, "resume": self.e.get("resume"), "notif": self.e["notif"]["cle"],
                 "buts": self.e.get("buts", {}), "duree": DUREE_REEL, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
+    def grand_widget(self, minuit):
+        """Ce qu'affiche le grand widget du téléphone, en plus des chiffres du petit. Part chiffré, comme le reste."""
+        now, g, sc = self.now(), self.grille, self.scalp.e
+        nom = lambda k: grille.NOMS.get(k) or scalp.CRYPTOS.get(k) or k
+        court = lambda x, n=6: None if x is None else float(f"{x:.{n}g}")
+        pts = [(t, v) for t, v in g.e["courbe"] if t >= max(now - 7 * JOUR, g.e["debut"])]
+        pts = pts[::max(1, len(pts) // 70)] + pts[-1:]
+        bouge = sorted(((v, p.split("-")[0]) for p in self.infos if (v := self._var24(p)) is not None), reverse=True)
+        cote = lambda l: [[k, round(v, 1)] for v, k in l]
+        ordres = [[t, k, s, m, x, "g"] for t, k, s, _, m, x in g.e["mvts"][-6:]]
+        for t in sc["trades"][-6:]:
+            k = t["paire"].split("-")[0]
+            ordres += [[t["entree"], k, "achat", t["paye"], None, "s"], [t["sortie"], k, "vente", t["recu"], t["pnl"], "s"]]
+        p, pos = sc["position"], None
+        if p:
+            k = p["paire"].split("-")[0]
+            pos = {"k": k, "n": nom(k), "m": p.get("minutes", 15), "paye": court(p["paye"]), "q": court(p["quantite"], 9), "prix": court(p["entree_prix"], 8), "stop": court(p["stop"], 8), "t": p["entree"], "f": p["taux"],
+                   "g": round(p["quantite"] * p["dernier"] * (1 - p["taux"]) - p["paye"], 4)}
+            ordres.append([p["entree"], k, "achat", p["paye"], None, "s"])
+        ordres = [[t, k, nom(k), s, round(m, 4), None if x is None else round(x, 4), d] for t, k, s, m, x, d in sorted(ordres, key=lambda o: -o[0])[:6]]
+        return {"total": round(g.valeur() - g.e["somme"], 4) if g.e["actif"] or g.e["trades"] else 0, "part": g.e["somme"], "courbe": [court(v) for _, v in pts], "de": pts[0][0] if pts else None,
+                "sc": [round(sc["gagne"], 4), len(sc["trades"]), sum(t["pnl"] > 0 for t in sc["trades"]), round(sum(t["pnl"] for t in sc["trades"] if t["sortie"] >= minuit), 4)],
+                "haut": cote([x for x in bouge[:3] if x[0] > 0]), "bas": cote([x for x in bouge[::-1][:3] if x[0] < 0]), "ordres": ordres, "pos": pos}
+
     def _scalp_libre(self):
         eur = (self.e["solde"] or {}).get("eur")
         return None if eur is None else max(0.0, eur - scalp.reserve(self.grille))
@@ -1010,6 +1034,10 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
         petit.update(somme=g.e["somme"], reste=sum(c["cash"] for c in g.e["cases"].values() if c["etat"] == "repos"), frais=g.taker)
     if r.scalp.e["position"]:  # le téléphone surveille aussi ce stop
         petit["scalp"] = {"k": r.scalp.occupe(), "n": scalp.CRYPTOS[r.scalp.occupe()], "stop": r.scalp.e["position"]["stop"], "m": r.scalp.e["position"].get("minutes", 15)}
+    try:  # un widget en moins ne doit jamais gêner le bot
+        petit["grand"] = r.grand_widget(int(jour0.timestamp() * 1000))
+    except Exception as err:
+        r.panne("Widget", err)
     iw = os.urandom(12)
     widget = b64(iw + AESGCM(base64.b64decode(n["cle"])).encrypt(iw, json.dumps(petit).encode(), None))
     (site / "notif.json").write_text(json.dumps({"t": r.now(), "w": widget, "d": b64(iv + AESGCM(base64.b64decode(n["cle"])).encrypt(

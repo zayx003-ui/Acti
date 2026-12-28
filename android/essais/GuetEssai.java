@@ -20,6 +20,7 @@ public class GuetEssai {
         double h = Guet.heures(.5, 100, 96, 104, .005);
         ok(Math.abs(h - 70.33) < .1 && Guet.heures(.8, 100, 96, 104, .005) > h && Guet.heures(.5, 103.5, 96, 104, .005) < h && Guet.heures(.5, 100, 96, 104, .01) < h / 3, "durée");
         ok(Guet.heures(.5, 100, 96, 104, 0) < 0 && "20 h".equals(Guet.duree(20.2)) && "3 jours".equals(Guet.duree(70)), "durée absente ou écrite");
+        ok("54 228 €".equals(Guet.prix(54228.4).replace('\u202f', ' ').replace('\u00a0', ' ')) && "56,24 €".equals(Guet.prix(56.239)) && "0,75 €".equals(Guet.prix(.748)) && "0,052 €".equals(Guet.prix(.0521)) && "0,00000357 €".equals(Guet.prix(.00000357)), "prix à deux décimales : " + Guet.prix(54228.4));
         ok(Guet.silence(true, 23) && Guet.silence(true, 7) && !Guet.silence(true, 8) && !Guet.silence(false, 23), "silence");
         ok("XBT".equals(Guet.kraken("BTC")) && "ETH".equals(Guet.kraken("ETH")), "noms Kraken");
  java.util.List<double[]> b = new java.util.ArrayList<>();
@@ -32,6 +33,7 @@ public class GuetEssai {
         ok(s.sens == -1 && s.ligne > s.prix, "SELL : la ligne est au-dessus du prix");
         ok(m.sens == 1 && m.ligne < m.prix && m.depuis > t0 + 80 * pas && m.depuis < t0 + 90 * pas, "BUY : la ligne est en dessous, et le changement est daté");
         ok(Trend.lire(b, 15, t0 + 100 * pas - 1).depuis == m.depuis && Trend.lire(b.subList(0, 30), 15, t0 + 30 * pas).sens == 0 && Trend.lire(b, 15, t0 + 106 * pas).sens == 0, "bougie pas finie, trop courtes ou trop vieilles");
+        ok(m.fin == 99 && m.sensDe[99] == 1 && m.ligneDe[99] == m.ligne && m.sensDe[5] == 0 && s.sensDe[79] == -1, "la ligne, bougie par bougie");
         System.out.println("Suivi en direct : calculs vérifiés");
     }
 }

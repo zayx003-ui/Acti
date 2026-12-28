@@ -54,6 +54,20 @@ class Scalping(Direct):
     def stops(self):
         return [o for o in self.actifs() if o["type"] == "tpsl"]
 
+    def test_grand_widget(self):
+        self.monte()
+        self.acheter()
+        g = self.r.grand_widget(self.x.now - 3_600_000)
+        self.assertEqual((g["pos"]["k"], g["pos"]["n"], g["ordres"][0][1:4], g["ordres"][0][6]), ("SOL", "Solana", ["SOL", "Solana", "achat"], "s"))
+        self.assertAlmostEqual(g["pos"]["paye"], self.p["paye"], 4)
+        self.pas(5)
+        self.dire("scalp_sell")
+        self.pas(5)
+        g = self.r.grand_widget(self.x.now - 3_600_000)
+        self.assertIsNone(g["pos"])
+        self.assertEqual((g["sc"][1], [o[3] for o in g["ordres"][:2]], g["ordres"][0][5] == round(self.r.scalp.e["trades"][-1]["pnl"], 4)), (1, ["vente", "achat"], True))
+        json.dumps(g)
+
     # --- SuperTrend
     def test_sens_et_changement(self):
         for prix, sens in (([50 + i * .1 for i in range(100)], 1), ([70 - i * .1 for i in range(100)], -1)):

@@ -56,7 +56,7 @@ class Scalpeur {
         c.getSystemService(NotificationManager.class).createNotificationChannel(n);
     }
 
-    private static List<double[]> bougies(String k, int minutes) throws Exception {
+    static List<double[]> bougies(String k, int minutes) throws Exception {
         long depuis = System.currentTimeMillis() / 1000 - 400L * minutes * 60;
         JSONObject r = new JSONObject(new String(Nouvelles.telecharger("https://api.kraken.com/0/public/OHLC?pair=" + Guet.kraken(k) + "EUR&interval=" + minutes + "&since=" + depuis), "UTF-8")).getJSONObject("result");
         List<double[]> l = new ArrayList<>();
@@ -134,7 +134,7 @@ class Scalpeur {
     }
 
     static String prix(double x) {
-        return new java.math.BigDecimal(x).round(new java.math.MathContext(4)).stripTrailingZeros().toPlainString().replace('.', ',') + " €";
+        return Guet.prix(x);
     }
 
     private void dire(String k, int n, String titre, String texte, boolean nuit) {

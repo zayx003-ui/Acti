@@ -147,7 +147,7 @@ public class Suivi extends Service {
     }
 
     private static String prix(double x) {
-        return nombre(x, x >= 1000 ? 0 : x >= 1 ? 2 : 5) + " €";
+        return Guet.prix(x);
     }
 
     /** +1,2 % ou −0,4 %. */
@@ -161,6 +161,7 @@ public class Suivi extends Service {
         int rates = 0;
         while (marche && Thread.currentThread() == fil2) {
             long pause = 20_000;
+            if (WidgetGrand.regarde(this)) WidgetGrand.rafraichir(this, false);  // le grand widget profite du suivi
             if (Scalpeur.voulu(this)) {
                 eveil.acquire(10 * 60_000L);
                 try {

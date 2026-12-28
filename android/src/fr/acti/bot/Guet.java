@@ -44,6 +44,12 @@ final class Guet {
         return (p == .5 ? 1.45 : 1.57) * (a + b) / 2 * l * l / s / s;
     }
 
+    /** Deux décimales ; pour une crypto à quelques centimes ou moins, les premiers chiffres utiles. Comme la page. */
+    static String prix(double x) {
+        if (x > 0 && x < .1) return new java.math.BigDecimal(x).round(new java.math.MathContext(x >= .01 ? 2 : 3)).toPlainString().replace('.', ',') + " €";
+        return String.format(java.util.Locale.FRANCE, x >= 1000 ? "%,.0f" : "%.2f", x) + " €";
+    }
+
     static String duree(double h) {
         return h < 1 ? "moins d'une heure" : h < 36 ? Math.round(h) + " h" : Math.round(h / 24) + " jours";
     }

@@ -32,6 +32,7 @@ public class WidgetSolde extends AppWidgetProvider {
 
     /** Redessine tous les widgets posés sur l'écran d'accueil. */
     static void dessiner(Context c) {
+        WidgetGrand.dessiner(c);
         try {
             SharedPreferences p = c.getSharedPreferences("acti", Context.MODE_PRIVATE);
             boolean cache = p.getBoolean("discret", false);

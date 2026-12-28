@@ -9,11 +9,17 @@ final class Trend {
     /** La ligne, l'heure où le sens a changé, le dernier prix. */
     double ligne, prix;
     long depuis;
+    /** Bougie par bougie, pour le dessin : la ligne et le sens (0 : pas encore connu). `fin` : la dernière bougie finie. */
+    double[] ligneDe;
+    int[] sensDe;
+    int fin = -1;
 
     /** Seules les bougies finies comptent : un signal annoncé ne disparaît pas. */
     static Trend lire(List<double[]> b, int minutes, long now) {
         long pas = minutes * 60_000L;
         Trend r = new Trend();
+        r.ligneDe = new double[b.size()];
+        r.sensDe = new int[b.size()];
         double atr = 0, somme = 0, bas = Double.NaN, haut = Double.NaN;
         int sens = 1, n = 0;
         long derniere = 0;
@@ -41,6 +47,9 @@ final class Trend {
             if (neuf != sens || r.depuis == 0) r.depuis = (long) x[0] + pas;
             sens = neuf;
             r.ligne = sens > 0 ? bas : haut;
+            r.ligneDe[i] = r.ligne;
+            r.sensDe[i] = sens;
+            r.fin = i;
         }
         r.sens = n < 60 || now - derniere > 5 * pas ? 0 : sens;
         return r;

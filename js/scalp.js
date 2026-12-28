@@ -128,7 +128,7 @@ window.SCALP = (() => {
   }
   const surveillee = () => X()?.pos?.k || (X()?.possibles.includes(e.k) ? e.k : X()?.possibles[0]);
   /* Ce que le téléphone doit surveiller. Aucun montant. */
-  function prevenir() { try { window.Acti?.scalp?.(e.notif ? JSON.stringify([...(surveillee() ? [{ k: surveillee(), n: nom(surveillee()), m: X()?.pos?.minutes || e.m.reel, v: false, tient: false }] : []), { k: PEPE, n: 'Pepe', m: e.pos?.m || e.m.pepe, v: true, tient: !!e.pos }]) : ''); } catch { /* appli plus ancienne */ } }
+  function prevenir() { try { const k = surveillee(); if (k) window.Acti?.choix?.(JSON.stringify({ k, n: nom(k), m: X()?.pos?.minutes || e.m.reel })); } catch { /* appli plus ancienne */ } try { window.Acti?.scalp?.(e.notif ? JSON.stringify([...(surveillee() ? [{ k: surveillee(), n: nom(surveillee()), m: X()?.pos?.minutes || e.m.reel, v: false, tient: false }] : []), { k: PEPE, n: 'Pepe', m: e.pos?.m || e.m.pepe, v: true, tient: !!e.pos }]) : ''); } catch { /* appli plus ancienne */ } }
 
   /* Celles de la grille restent visibles, en gris : elles reviennent quand la grille ne les utilise plus. */
   function prises(x) { const l = Object.keys(x.noms).filter(c => S.grille.cases[c] || S.reglages.grille.includes(c)).map(nom); return l.length ? `En gris : ${l.join(' et ')}, déjà ${l.length > 1 ? 'utilisés' : 'utilisé'} par ta grille.` : ''; }

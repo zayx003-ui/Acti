@@ -85,6 +85,6 @@ if adb root > /dev/null 2>&1; then
   echo "::notice::Scalping : SuperTrend lu sur les vrais prix, notification BUY affichée"
 fi
 n=$(adb shell dumpsys appwidget | grep -c 'fr.acti.bot/fr.acti.bot.Widget' || true)
-[ "$n" -ge 2 ]
+[ "$n" -ge 3 ]
 echo "::notice::Widgets reconnus par Android : $n"
 echo "::notice::L'appli s'installe, s'ouvre et reste ouverte"

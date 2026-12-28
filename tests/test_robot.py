@@ -399,6 +399,7 @@ class Commandes(Base):
             w = base64.b64decode(n["w"])
             w = json.loads(robot.AESGCM(cle).decrypt(w[:12], w[12:], None))
             self.assertEqual((w["guet"], w["silence"]), ([], False))
+            self.assertEqual((w["grand"]["pos"], w["grand"]["ordres"], w["grand"]["sc"]), (None, [], [0, 0, 0, 0]))
             sw = (s / "sw.js").read_text()  # l'appli gardée sur le téléphone : tous les fichiers, et une version
             self.assertNotIn("__", sw)
             for f in [x for x in (s / "js").rglob("*") if x.is_file()] + [s / "index.html"]:

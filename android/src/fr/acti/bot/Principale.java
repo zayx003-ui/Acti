@@ -57,7 +57,7 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
-    static final int VERSION = 9;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
+    static final int VERSION = 10;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
     private ValueCallback<Uri[]> choixFichier;
     private String ecran = "";
@@ -162,7 +162,7 @@ public class Principale extends Activity {
     private void lireEcran(Intent i) {
         Uri u = i == null ? null : i.getData();
         String e = u == null || !"acti".equals(u.getScheme()) ? "" : String.valueOf(u.getLastPathSegment());
-        ecran = e.matches("Solde|Marché|Assistant|Argent|Scalper") ? e : "";
+        ecran = e.matches("Solde|Marché|Assistant|Argent|Scalper|Historique") ? e : "";
     }
 
     @Override
@@ -329,6 +329,27 @@ public class Principale extends Activity {
             } catch (RuntimeException e) {
                 return false;
             }
+        }
+
+        /** Le grand widget animé. */
+        @JavascriptInterface
+        public boolean widgetGrand() {
+            AppWidgetManager m = getSystemService(AppWidgetManager.class);
+            try {
+                return m != null && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(Principale.this, WidgetGrand.class), null, null);
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** Crypto et durée choisies dans le Scalper : le grand widget montre la même. Aucun montant ici. */
+        @JavascriptInterface
+        public void choix(String x) {
+            if (x == null || x.length() > 200) return;
+            android.content.SharedPreferences p = getSharedPreferences("acti", MODE_PRIVATE);
+            if (x.equals(p.getString("scalp_choix", ""))) return;
+            p.edit().putString("scalp_choix", x).apply();
+            new Thread(() -> WidgetGrand.rafraichir(Principale.this, true)).start();
         }
 
         /** Page d'infos de l'appli : démarrage automatique, batterie, raccourcis. */
