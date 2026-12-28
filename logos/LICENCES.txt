@@ -1,4 +1,7 @@
 Logos des cryptos, seulement pour les reconnaître dans l'appli. Chaque logo appartient à son projet.
 - cryptocurrency-icons 0.18.1, https://github.com/spothq/cryptocurrency-icons : CC0 1.0 (domaine public)
 - @web3icons/core 4.1.1, https://github.com/0xa3k5/web3icons : licence MIT
-- HYPE, ENA, ONDO, VVV, TRUMP et PEPE n'ont pas d'icône libre utilisable : petits dessins faits pour ACTI, ce ne sont pas leurs logos officiels.
+- HYPE : @web3icons/react 4.2.1, licence MIT
+- VVV : @lobehub/icons-static-svg 1.107.0, https://github.com/lobehub/lobe-icons : licence MIT
+- ENA et ONDO : https://github.com/trustwallet/assets : licence MIT, Copyright (c) 2019-2023 Trust Wallet
+- PEPE et TRUMP : petits dessins faits pour ACTI, ce ne sont pas leurs logos officiels.
