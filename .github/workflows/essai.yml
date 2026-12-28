@@ -1,0 +1,11 @@
+name: Essai indicateurs
+on: {push: {branches: [essai-indic]}}
+permissions: {contents: read}
+jobs:
+  e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: {fail-fast: false, matrix: {include: [{m: 15, n: 70000}, {m: 5, n: 105000}, {m: 1, n: 86000}]}}
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q numpy numba && python etude.py ${{ matrix.m }} ${{ matrix.n }}
