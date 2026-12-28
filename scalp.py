@@ -11,7 +11,7 @@ from compte import FINIS, GLISSE_MAX, ROUND_UP, SANS_OBJECTIF, Compte, _arrondi,
 from prive import Refus
 from revolutx import ErreurAPI
 
-CRYPTOS = {"BTC": "Bitcoin", "ETH": "Ether", "SOL": "Solana", "XRP": "XRP", "BNB": "BNB"}
+CRYPTOS = {"BTC": "Bitcoin", "ETH": "Ether", "SOL": "Solana", "XRP": "XRP", "BNB": "BNB", "LTC": "Litecoin"}
 MINUTES = (5, 15, 30)
 PERIODE, FACTEUR = 10, 3.0   # réglages habituels de SuperTrend
 MIN, HISTOIRE = 1.0, 400     # € minimum ; bougies lues
