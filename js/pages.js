@@ -24,7 +24,7 @@ function graphiques(el, ctx) {
   el.innerHTML = `<div class="ctools"><label class="f" for="g-a"><span>Crypto</span><select id="g-a">${S.univers.map(c => `<option ${c === choisi ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><div id="g-tf">${seg('tf', Object.entries(TFS), TF)}</div></div><div id="g-h" class="ghead"></div>
   <div class="row" id="g-av">${[['bot', 'Achats et ventes', '--accent'], ['grille', 'Étages de la grille', '--up']].map(([k, n, c]) => `<button class="ghost" data-av="${k}" aria-pressed="${av[k]}">${n}</button>`).join('')}</div><div class="scroll chips">${Object.entries(IND).map(([k, v]) => `<button data-i="${k}" aria-pressed="${on[k]}"><i style="background:var(${v.color})"></i>${v.name}</button>`).join('')}</div>
   <div class="cwrap"><div id="g-c"></div><div id="g-m" class="cmsg"><p class="points" role="status" aria-label="Chargement des bougies"><i></i><i></i><i></i></p></div></div><small class="mut">Flèche vers le haut : achat. Vers le bas : vente. Traits fins : les étages de la grille.</small><p id="g-hint" class="hint" hidden></p>
-  <div class="row"><button class="ghost" data-t="level">Tracer un niveau</button><button class="ghost" data-t="zone">Tracer une zone</button><button class="ghost" id="g-fit">Tout voir</button></div>
+  <div class="row"><button class="ghost" data-t="level">Tracer un niveau</button><button class="ghost" data-t="zone">Tracer une zone</button><button class="ghost" id="g-fit">Tout voir</button><button class="ghost" id="g-grand">Plein écran</button></div>
   <div class="dash two"><section class="card"><header><h2>Tendance et niveaux</h2></header><div id="g-lv"></div></section><section class="card"><header><h2>Mes tracés</h2></header><div id="g-d"></div></section></div>${carte('Lecture des indicateurs', '<div id="g-e" class="ex"></div>')}`;
   const msg = t => { const m = $('#g-m', el); m.innerHTML = t || ''; m.hidden = !t; };
   const stop = () => { tool = p1 = null; ch?.pick(false); $('#g-hint', el).hidden = true; $$('[data-t]', el).forEach(b => b.setAttribute('aria-pressed', false)); };
@@ -50,7 +50,7 @@ function graphiques(el, ctx) {
     else if ((b = q('[data-i]'))) { const k = b.dataset.i; on[k] = !on[k]; b.setAttribute('aria-pressed', on[k]); LS('ind', on); dessiner(); }
     else if ((b = q('[data-av]'))) { const k = b.dataset.av; av[k] = !av[k]; b.setAttribute('aria-pressed', av[k]); LS('av', av); dessiner(); }
     else if ((b = q('[data-t]'))) { const same = tool === b.dataset.t; stop(); if (!same && ch) { tool = b.dataset.t; b.setAttribute('aria-pressed', true); ch.pick(true); const h = $('#g-hint', el); h.hidden = false; h.textContent = tool === 'zone' ? 'Touche le premier bord de la zone.' : 'Touche le graphique au prix voulu.'; } }
-    else if ((b = q('[data-dd]'))) garder(traces().filter(d => String(d.id) !== b.dataset.dd)); else if (q('#g-fit')) ch?.fit(); };
+    else if ((b = q('[data-dd]'))) garder(traces().filter(d => String(d.id) !== b.dataset.dd)); else if (q('#g-fit')) ch?.fit(); else if (q('#g-grand')) window.PLEIN?.deplacer($('.cwrap', el)); };
   lire(); let vu = ctx().S.now;
   return { maj() { if (ctx().S.now !== vu) { vu = ctx().S.now; lire(); } else if (data) dessiner(); }, fin() { fini = true; ch?.destroy(); } };
 }
