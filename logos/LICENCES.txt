@@ -1,5 +1,4 @@
 Logos des cryptos, seulement pour les reconnaître dans l'appli. Chaque logo appartient à son projet.
-- cryptocurrency-icons 0.18.1, https://github.com/spothq/cryptocurrency-icons : CC0 1.0 (domaine public)
-- @web3icons/core 4.1.1, https://github.com/0xa3k5/web3icons : licence MIT
-- HYPE, ENA, ONDO, VVV et TRUMP : images données par le propriétaire de l'appli, ce ne sont pas leurs logos officiels.
+- BTC, ETH, SOL, DOGE, LINK, AVAX, XRP, ADA, DOT, BNB, TRX, TON, UNI, LTC, HYPE, ENA, ONDO, VVV, TRUMP, SUI, APT, NEAR, ATOM, ICP, POL, ARB, RENDER, AAVE, XLM : images données par le propriétaire de l'appli.
+- ALGO, BCH, FET, HBAR, DASH, STX, INJ, TIA, STRK, SPX, ETC, MAGIC : cryptocurrency-icons 0.18.1, https://github.com/spothq/cryptocurrency-icons (CC0 1.0), et @web3icons/core 4.1.1, https://github.com/0xa3k5/web3icons (MIT), avec un anneau ajouté.
 - PEPE : petit dessin fait pour ACTI, ce n'est pas son logo officiel.
