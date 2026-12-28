@@ -881,9 +881,9 @@ def coque(site):
     l = sorted(str(f.relative_to(site)) for f in [site / "index.html", site / "plex.woff2", site / "icone.png", site / "app.webmanifest", *(site / "js").rglob("*")] if f.is_file())
     modele = Path(__file__).with_name("sw.js").read_text(encoding="utf-8")
     h = hashlib.sha256(modele.encode())
-    for f in l:
-        h.update(f.encode() + (site / f).read_bytes())
-    (site / "sw.js").write_text(modele.replace("__VERSION__", h.hexdigest()[:12]).replace("'__FICHIERS__'", json.dumps(l)), encoding="utf-8")
+    empreintes = {f: hashlib.sha256((site / f).read_bytes()).hexdigest()[:12] for f in l}
+    h.update(json.dumps(empreintes).encode())
+    (site / "sw.js").write_text(modele.replace("__VERSION__", h.hexdigest()[:12]).replace("'__FICHIERS__'", json.dumps(empreintes)), encoding="utf-8")
 
 
 def principal(etat, site, commande="", action="", client=None, prive=None, mdp=None, attendre=time.sleep, horloge=None,

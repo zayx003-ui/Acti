@@ -187,7 +187,9 @@ window.IA={rapide:()=>!!lireCleIA(),prete:()=>!!lireCleIA()||!!lireJeton(),async
 /* Toutes les 15 secondes ; toutes les 4 quand on attend une réponse du bot. */
 let relu=0;
 /* La nouvelle version est prête : tout de suite si on n'est pas encore entré, sinon quand la personne veut. */
-if('serviceWorker'in navigator){const avait=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!avait)return;if(!S&&!$('mdp').value||S&&!$('vue').textContent.trim())location.reload();else{window.neuve=true;if(S)vue(1)}})}
+if('serviceWorker'in navigator){const avait=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!avait)return;if(!S&&!$('mdp').value||S&&!$('vue').textContent.trim())location.reload();else{window.neuve=true;if(S)vue(1);if(!$('majf')){const b=document.createElement('div');b.id='majf';b.innerHTML='<b>Mise à jour prête</b><button class="fort">Relancer</button>';b.lastChild.onclick=()=>location.reload();document.body.append(b)}}});
+/* L'appli reste ouverte longtemps : on regarde s'il y a du nouveau quand elle revient à l'écran, puis toutes les 5 minutes. */
+let vuMaj=Date.now();const chercher=()=>{if(document.hidden||window.neuve||Date.now()-vuMaj<6e4)return;vuMaj=Date.now();navigator.serviceWorker.getRegistration().then(r=>r?.update()).catch(()=>{})};document.addEventListener('visibilitychange',chercher);setInterval(chercher,3e5)}
 setInterval(async()=>{if(!S||Date.now()-relu<(attente||tour?3500:14500))return;relu=Date.now();try{await lire()}catch{}if(tour&&Date.now()-tour.t>300000){tour=null;vue(1)}if(attente&&Date.now()-attente.t>75000){if(attente.n<6){attente.n++;attente.t=Date.now();poster(attente.corps).catch(()=>{})}else{attente=null;avis("Pas de réponse du bot. Regarde l'onglet Actions sur GitHub.");vue(1)}}},2000);
 
 /* --- graphique --- */
