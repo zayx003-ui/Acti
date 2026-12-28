@@ -532,12 +532,14 @@ class Robot:
             return
         choisies = [p for p in self.infos if p == "BTC-EUR" or p.split("-")[0] in self.e["reglages"]["cryptos"]]
         if now - cible - HEURE < 20 * 60_000:  # Revolut X publie ses bougies en retard : on repassera, au lieu de faire attendre les ordres et les boutons
-            for p in choisies:
+            retard = False
+            for p in choisies:  # ce qui est lu est gardé : le passage suivant ne redemande que ce qui manque
                 if self.ceder():
                     return
                 b = self._bougies(p, cible)
-                if not b or b[-1][0] < cible:
-                    return
+                retard = retard or not b or b[-1][0] < cible
+            if retard:
+                return
         try:
             self._analyser_lot(choisies, cible, 1)
         except Cede:  # rien n'est perdu : ce qui est lu est gardé, la suite au prochain passage
@@ -556,6 +558,11 @@ class Robot:
         """120 jours de bougies horaires. Le passé ne change pas : on ne redemande que les deux derniers jours, et on vérifie
         qu'ils collent avec ce qui était gardé. Chacune son tour, une crypto est relue en entier."""
         debut, (de, b) = cible - 120 * JOUR, self.passe.get(p, (None, []))
+        lues = self.e.get("lues") or {}
+        if lues.get("t") != cible:
+            lues = self.e["lues"] = {"t": cible, "p": []}
+        if p in lues["p"] and b and b[-1][0] == cible:  # déjà lue et vérifiée, par ce passage ou par un passage écourté
+            return b
         entier = list(self.infos).index(p) == cible // HEURE % len(self.infos) if p in self.infos else True
         if not b or entier or de > debut or b[-1][0] < cible - 30 * JOUR:
             b = self.client.bougies(p, debut, self.now())
@@ -567,6 +574,8 @@ class Robot:
                 garde_.update((x[0], x) for x in neuf_)
                 b = [garde_[t] for t in sorted(garde_) if t >= debut]
         self.passe[p] = [debut, b]
+        if b and b[-1][0] == cible:
+            lues["p"].append(p)
         return b
 
     def reprendre_passe(self, brut):

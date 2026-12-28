@@ -159,6 +159,24 @@ class Passe(Base):
         r.passage()
         self.assertGreater(r.e["heure_faite"], fait)
 
+    def test_analyse_ecourtee_reprend_ou_elle_s_est_arretee(self):
+        self.r.passage()
+        self.x.now += 2 * H
+        lus, vrai, r = [], self.r.client.bougies, self.r
+        r.client.bougies = lambda p, *a: lus.append(p) or vrai(p, *a)
+        fait, choix = r.e["heure_faite"], iter([False, True])
+        r.ceder = lambda: next(choix, True)
+        r.analyser()
+        self.assertEqual((set(lus), r.e["heure_faite"]), ({"BTC-EUR"}, fait))
+        garde, lus[:] = {p: list(x) for p, x in r.passe.items()}, []
+        n = self.robot(json.loads(json.dumps(r.e)))
+        n.lire_marche()
+        n.reprendre_passe(json.loads(json.dumps(garde)))
+        n.client.bougies = lambda p, *a: lus.append(p) or vrai(p, *a)
+        n.analyser()
+        self.assertEqual(set(lus), {"ETH-EUR"})
+        self.assertGreater(n.e["heure_faite"], fait)
+
     def test_une_crypto_sans_echange_ne_bloque_pas_les_autres(self):
         dodo = []
         self.r.attendre = dodo.append
