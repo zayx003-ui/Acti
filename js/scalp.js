@@ -73,6 +73,12 @@ window.SCALP = (() => {
     const tard = z.age >= VIEUX;
     return `<p class="sg-e plus"><b>BUY</b></p><p>${pos ? `Ça monte depuis ${duree(z.depuis)}. Tu gardes.` : tard ? `Ça monte depuis ${duree(z.depuis)} : <b>c’est tard.</b> Mieux vaut attendre le prochain BUY.` : '<b>C’est le bon moment</b>, le signal vient d’arriver. À toi de décider.'}</p>${pos ? '' : `<p class="petit doux">Stop sur la ligne verte : ${court(z.ligne)} € (${pc(z.ligne / z.prix - 1)}).</p>`}`;
   }
+  /* D'où vient « disponible » : les euros libres de Revolut X, moins ceux que la grille attend d'utiliser. */
+  function dispo() {
+    const x = X(), eur = S.solde?.eur, g = eur - x.libre; if (g < .1) return `Tu as ${A(x.libre)} disponibles sur Revolut X.`;
+    const l = Object.keys(S.grille.cases).filter(k => S.reel.actif && !S.grille.cases[k].niveaux.length).map(k => GRILLE.nom(k));
+    return `Revolut X : ${A(eur)} libres, dont ${A(Math.min(g, eur))} gardés pour ta grille${l.length ? ` (${l.join(' et ')} attend${l.length > 1 ? 'ent' : ''} pour acheter)` : ''}. Il te reste ${A(x.libre)} pour scalper.`;
+  }
   const somme = () => { const i = document.getElementById('sc-s'), v = parseFloat(String(i ? i.value : e.somme[e.mode]).replace(/\s/g, '').replace(',', '.')); return v > 0 ? Math.round(v * 100) / 100 : 0; };
   const risque = () => { const z = lire(); return z?.sens > 0 ? somme() * ((z.prix - z.ligne) / z.prix + 2 * FRAIS) : null; };
   function bouton() {
@@ -80,8 +86,8 @@ window.SCALP = (() => {
     if (reel() && (s < x.min || s > x.max || x.libre != null && s > x.libre)) return [`BUY ${A(s)}`, false]; return [`BUY ${A(s)}`, s > 0];
   }
   function aide() {
-    const x = X(), s = somme(), r = risque(); if (reel()) { if (s < x.min || s > x.max) return `<span class="moins">Entre ${N(x.min, 0)} et ${N(x.max, 0)} €.</span>`; if (x.libre == null) return E(S.solde?.erreur || 'Solde pas encore lu.'); if (s > x.libre) return `<span class="moins">Pas possible</span> : tu as ${A(x.libre)} en dehors de la grille.`; }
-    return r ? `Si ça touche la ligne tout de suite, tu perds environ ${A(r)}, frais compris.` : reel() ? `${A(x.libre)} disponibles en dehors de la grille.` : 'Argent virtuel, sans limite.';
+    const x = X(), s = somme(), r = risque(); if (reel()) { if (s < x.min || s > x.max) return `<span class="moins">Entre ${N(x.min, 0)} et ${N(x.max, 0)} €.</span>`; if (x.libre == null) return E(S.solde?.erreur || 'Solde pas encore lu.'); if (s > x.libre) return `<span class="moins">Trop.</span> ${dispo()}`; }
+    return r ? `Si ça touche la ligne tout de suite, tu perds environ ${A(r)}, frais compris.` : reel() ? dispo() : 'Argent virtuel, sans limite.';
   }
   function position() {
     const li = (a, b) => `<div class="ligne entre"><span class="doux">${a}</span><b>${b}</b></div>`, z = lire();
@@ -97,13 +103,13 @@ window.SCALP = (() => {
   function prevenir() { try { window.Acti?.scalp?.(e.notif ? JSON.stringify([...(surveillee() ? [{ k: surveillee(), n: nom(surveillee()), m: X()?.pos?.minutes || e.m.reel, v: false, tient: false }] : []), { k: PEPE, n: 'Pepe', m: e.pos?.m || e.m.pepe, v: true, tient: !!e.pos }]) : ''); } catch { /* appli plus ancienne */ } }
 
   function page() {
-    const x = X(); if (!x) return '<p class="doux">Le bot prépare cette page. Reviens dans quelques minutes.</p>'; const r = reel(), k = crypto_(), pos = r ? x.pos : e.pos, bt = bouton(), fige = pos || r && x.cherche ? 'disabled' : '', t = r ? x.trades : e.trades, tot = r ? x.gagne : e.total, nb = r ? x.nb : e.nb, ga = r ? x.gagnants : e.gagnants;
+    const x = X(); if (!x) return '<p class="doux">Le bot prépare cette page. Reviens dans quelques minutes.</p>'; if (!e.choisie && x.libre >= x.min && x.libre < e.somme.reel) e.somme.reel = Math.floor(x.libre * 10) / 10; const r = reel(), k = crypto_(), pos = r ? x.pos : e.pos, bt = bouton(), fige = pos || r && x.cherche ? 'disabled' : '', t = r ? x.trades : e.trades, tot = r ? x.gagne : e.total, nb = r ? x.nb : e.nb, ga = r ? x.gagnants : e.gagnants;
     setTimeout(battre, 40);
     return `<div class="seg" role="group" aria-label="Argent">${[['reel', 'Vrai argent'], ['pepe', 'Pepe virtuel']].map(([v, n]) => `<button data-sm="${v}" aria-pressed="${e.mode === v}">${n}</button>`).join('')}</div>
       ${r ? `<div class="puces">${[...new Set([k, ...x.possibles])].filter(Boolean).sort((a, b) => Object.keys(x.noms).indexOf(a) - Object.keys(x.noms).indexOf(b)).map(c => `<button data-sk="${c}" aria-pressed="${c === k}" ${fige}>${LOGO(c)}${E(nom(c))}</button>`).join('')}</div><p class="petit doux">Les cryptos de ta grille ne sont pas proposées, pour ne pas la gêner.</p>` : ''}
       <div class="jg sc"><div class="ligne entre"><b class="jg-n">${LOGO(k)}${E(nom(k))}</b><div class="seg" role="group" aria-label="Durée d’une bougie">${x.minutes.map(m => `<button data-sd="${m}" aria-pressed="${m === minutes()}" ${fige}>${m} min</button>`).join('')}</div></div>
       <div id="sc-g">${graphe()}</div><div id="sc-e" aria-live="polite">${etat()}</div></div>
-      ${pos ? `<h2>Ton trade</h2><div id="sc-p">${position()}</div>` : r && x.cherche ? '<div class="dit"><h3>Achat en cours de vérification</h3><p class="petit doux">Le bot regarde chez Revolut X si l’ordre est passé.</p></div>' : `<h2>Combien ?</h2><div class="somme"><input id="sc-s" inputmode="decimal" aria-label="Somme en euros" value="${String(e.somme[e.mode]).replace('.', ',')}"><b style="font-size:26px">€</b></div><p class="petit" id="sc-a" style="margin:8px 0 14px">${aide()}</p>
+      ${pos ? `<h2>Ton trade</h2><div id="sc-p">${position()}</div>` : r && x.cherche ? '<div class="dit"><h3>Achat en cours de vérification</h3><p class="petit doux">Le bot regarde chez Revolut X si l’ordre est passé.</p></div>' : `<h2>Combien ?</h2><div class="somme"><input id="sc-s" inputmode="decimal" aria-label="Somme en euros" value="${String(e.somme[e.mode]).replace('.', ',')}"><b style="font-size:26px">€</b></div><p class="petit" id="sc-a" style="margin:8px 0 14px">${aide()}</p>${r ? `<button data-a="passage" class="sc-r" ${attente ? 'disabled' : ''}>${attente ? 'Le bot travaille…' : `Relire mon solde (lu à ${heure(S.solde?.t || S.now)})`}</button>` : ''}
       <button data-sc="buy" id="sc-b" class="fort large sc-buy" ${bt[1] ? '' : 'disabled'}>${bt[0]}</button>${r ? '<p class="petit doux" style="margin-top:8px">C’est ton vrai argent. L’ordre part en une à deux minutes, au prix de ce moment-là.</p>' : ''}`}
       ${notif()}
       <h2>${r ? 'Mes scalps' : 'Mes trades virtuels'}</h2>${nb ? `<div class="duo"><div><small>Gagné ou perdu</small><b>${G(tot)}</b></div><div><small>Trades gagnants</small><b>${ga} sur ${nb}</b></div></div><div class="liste">${t.slice(0, 8).map(y => `<div class="ligne entre"><span>${r ? `<b class="jg-n">${LOGO(y.paire.split('-')[0])}${E(nom(y.paire.split('-')[0]))}</b><br>` : ''}<span class="${r ? 'petit doux' : ''}">${E(y.motif)}</span><br><span class="petit doux">${D(y.sortie)}, ${A(y.paye)} misés</span></span><b class="n">${G(y.pnl)}</b></div>`).join('')}</div>${r ? '' : '<button data-sc="zero" style="margin-top:12px">Remettre à zéro</button>'}` : '<p class="doux">Aucun pour l’instant.</p>'}
@@ -138,7 +144,7 @@ window.SCALP = (() => {
     if (d.sc === 'essai') { try { Acti.scalpEssai(); } catch { avis('Mets l’appli à jour.'); } return; }
     if (d.sc === 'notif') { e.notif = !e.notif; garder(); if (e.notif && lireJeton()) try { Acti.reveil(await jeton()); localStorage.setItem('acti.reveil', '1'); } catch { /* la surveillance marche quand même */ } prevenir(); avis(e.notif ? 'Je te préviens dès que c’est BUY.' : 'Surveillance arrêtée.'); vue(1); }
   });
-  document.addEventListener('input', v => { if (v.target.id === 'sc-s') { const s = somme(); if (s) { e.somme[e.mode] = s; garder(); } vivre(); } });
+  document.addEventListener('input', v => { if (v.target.id === 'sc-s') { const s = somme(); if (s) { e.somme[e.mode] = s; if (reel()) e.choisie = true; garder(); } vivre(); } });
   const faits = S => { const x = S.scalp; return !x ? '' : ` SCALPING (la personne appuie elle-même sur BUY, vrais euros) : ${x.pos ? `${nom(x.pos.k)} en cours, payé ${A(x.pos.paye)}, stop à ${court(x.pos.stop)} euros` : 'rien en cours'}. ${x.nb} terminés, ${x.gagnants} gagnants, total ${A(x.gagne)}. À PART, Pepe en argent virtuel.`; };
   return { page, faits, supertrend, etat: () => e, prevenir };
 })();
