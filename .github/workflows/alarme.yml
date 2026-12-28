@@ -71,3 +71,16 @@ jobs:
         with:
           name: ecran
           path: sortie/*.png
+  ecrans:
+    needs: essai
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ecran
+          path: e
+      - run: |
+          git checkout -q --orphan alarme-ecrans && git rm -rqf --cached . && git add -f e/*.png
+          git -c user.name=acti -c user.email=acti@users.noreply.github.com commit -qm "Écrans d'essai" && git push -qf origin alarme-ecrans
