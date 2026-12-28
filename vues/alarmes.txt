@@ -1,0 +1,7 @@
+          type=RTC tag=*alarm*:fr.acti.bot.TIC 
+          policyWhenElapsed: requester=+20s54ms app_standby=-39s936ms device_idle=-- battery_saver=-39s936ms tare=-39s936ms
+  
+  Top Alarms:
+    +981ms running, 2 wakeups, 2 alarms: u0a131:com.google.android.gms
+      *walarm*:com.google.android.intent.action.GCM_RECONNECT
+    +975ms running, 0 wakeups, 1 alarms: 1000:android
