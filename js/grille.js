@@ -3,10 +3,10 @@ window.GRILLE = (() => {
   const nom = k => (typeof S === 'object' && S?.grille?.noms?.[k]) || k, lit = k => { try { return localStorage.getItem('acti.' + k); } catch { return null; } };
   let choix = lit('grille') || 'BTC', avant = {};
   const choisir = k => { choix = k; try { localStorage.setItem('acti.grille', k); } catch { /* sans mémoire */ } };
-  const bot = k => { const m = S.marche.find(x => x.paire === k + '-EUR'); return m?.bid ? (m.bid + (m.ask || m.bid)) / 2 : S.grille.cases[k]?.bid || S.essai?.cases[k]?.bid || null; }, prixDe = (S, k) => window.DIRECT?.prix(k) || bot(k);
+  const bot = k => { const m = S.marche.find(x => x.paire === k + '-EUR'); return m?.bid ? (m.bid + (m.ask || m.bid)) / 2 : S.grille.cases[k]?.bid || (S.essai?.crypto === k && S.essai.prix) || null; }, prixDe = (S, k) => window.DIRECT?.prix(k) || bot(k);
   /* Somme minimum pour ces cryptos : l'argent est partagé à parts égales, donc la plus exigeante décide. */
   const mini = (S, l, r = S.grille.rythme) => l.length * Math.max(0, ...l.map(k => S.grille.rythmes[r]?.mini[k] || 0));
-  const court = x => x.toLocaleString('fr-FR', { maximumSignificantDigits: x >= 1000 ? 5 : x < .001 ? 3 : 4 });
+  const court = x => x.toLocaleString('fr-FR', x < .001 ? { minimumSignificantDigits: 3, maximumSignificantDigits: 3 } : { maximumSignificantDigits: x >= 1000 ? 5 : 4 });
 
   /* La jauge : une ligne, le départ, et où on est. Tout en pourcentage du prix de départ. */
   const pc = (x, d = 1) => (Math.abs(x) < .5 / 10 ** (d + 2) ? '' : x < 0 ? '−' : '+') + N(Math.abs(x) * 100, d) + ' %', sans = x => N(Math.abs(x) * 100, 1) + ' %';
@@ -26,8 +26,9 @@ window.GRILLE = (() => {
   }
   /* Les montants, une seule fois écrits : pour la page et pour chaque battement. */
   function montants() {
-    const c = S.reel, d = bouge(S.grille) ?? 0, x = S.essai, e = bouge(x) ?? 0, g = c.valeur + d - c.somme, r = { valeur: [c.valeur + d, A(c.valeur + d)], jour: [d, G(c.jour + d)], gain: [d, `${G(g)} <span class="petit">(${G(100 * g / c.somme, ' %', 1)})</span>`] };
+    const c = S.reel, d = bouge(S.grille) ?? 0, x = S.essai, xv = x ? x.cash + pnlV(prixV()) : 0, e = x ? xv - x.valeur : 0, g = c.valeur + d - c.somme, r = { valeur: [c.valeur + d, A(c.valeur + d)], jour: [d, G(c.jour + d)], gain: [d, `${G(g)} <span class="petit">(${G(100 * g / c.somme, ' %', 1)})</span>`] };
     if (S.solde?.total != null) r.solde = [S.solde.total + d, B(S.solde.total + d)];
+    if (x?.pos) { const h = pnlV(prixV()) - x.pos.frais; r.xpos = [h, G(h)]; }
     if (x) { const h = x.valeur + e - x.somme; Object.assign(r, { xvaleur: [x.valeur + e, A(x.valeur + e)], xjour: [e, G(x.jour + e)], xgain: [e, `<span class="${h < 0 ? 'moins' : 'plus'}">${pc(h / x.somme)}</span>`] }); }
     return r;
   }
@@ -37,7 +38,8 @@ window.GRILLE = (() => {
   /* Le compte réel, avec la valeur de cette seconde au bout de la courbe. */
   const enVie = () => { const c = S.reel, d = bouge(S.grille); return d == null ? c : { ...c, valeur: c.valeur + d, courbe: [...c.courbe, [Date.now(), c.valeur + d]] }; };
   function vivre() {
-    for (const e of document.querySelectorAll('#vue .jg[data-j]')) { const g = 'v' in e.dataset ? S.essai : S.grille; if (g?.cases[e.dataset.j]) e.outerHTML = jauge(S, e.dataset.j, g); }
+    for (const e of document.querySelectorAll('#vue .jg[data-j]')) { if (S.grille.cases[e.dataset.j]) e.outerHTML = jauge(S, e.dataset.j); }
+    for (const e of document.querySelectorAll('#vue .bou.sig')) e.outerHTML = signal();
     for (const e of document.querySelectorAll('#vue .jg-t')) e.innerHTML = enDirect();
     for (const e of document.querySelectorAll('#vue [data-gp]')) e.setAttribute('aria-pressed', e.dataset.gp === window.DIRECT?.duree());
     const m = montants(), g = document.getElementById('evo'); if (g && ++battement % 6 === 0 && !g.matches(':active')) { g.classList.add('pose'); g.innerHTML = graphe2(enVie()); }
@@ -115,12 +117,28 @@ window.GRILLE = (() => {
   }
   const elan = S => depart && S.grille.rythme === 'calme' && prets(S).length > 0, partir = v => { depart = v === 'elan'; try { localStorage.setItem('acti.depart', v); } catch { /* sans mémoire */ } };
   const RISQUE = 'Dans le test, commencer juste après une grosse chute a rapporté 3 % en moyenne au bout de 100 jours, mais 1 fois sur 3 le prix a continué de tomber et elle a coupé à perte, jusqu’à 37 %.';
-  /* La grille en argent virtuel : même jauge, mais rien ne touche au vrai compte. */
+  /* BUY / SELL (FVG + OTE) sur Pepe, en argent virtuel : rien ici ne touche au vrai compte. */
+  const pnlV = p => { const x = S.essai, q = x.pos; return q ? Math.max(-q.mise, q.sens * q.q * (p - q.entree) - x.frais * q.q * p - q.q * q.entree * x.garde * Math.max(0, Date.now() - q.t)) : 0; };
+  const prixV = () => window.DIRECT?.prix(S.essai.crypto) || S.essai.prix;
+  function signal() {
+    const x = S.essai, p = x.pos, prix = prixV(), pas = 9e5; if (!x.bou?.length) return '<div class="bou vide petit doux">Les bougies arrivent au prochain passage</div>';
+    const b = x.bou.map(z => [...z]), t0 = Math.floor(Date.now() / pas) * pas; if (window.DIRECT?.prix(x.crypto) && t0 > b.at(-1)[0]) { const o = b.at(-1)[4]; b.push([t0, o, Math.max(o, prix), Math.min(o, prix), prix]); }
+    const L = 340, H = 190, D = 58, e = (x.etiquettes || []).filter(z => z[0] >= b[0][0]), lo0 = Math.min(...b.map(z => z[3])), hi0 = Math.max(...b.map(z => z[2])), m = hi0 - lo0 || 1, bornes = p ? [p.stop, p.but].filter(v => v > lo0 - m && v < hi0 + m) : [], lo = Math.min(lo0, ...bornes), hi = Math.max(hi0, ...bornes), y = v => 24 + (H - 64) * (hi - v) / (hi - lo || 1), l = (L - D) / b.length, f = v => v.toFixed(1), h = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const corps = b.map(([t, o, u, v, c], i) => { const g = i * l + l / 2, w = Math.max(1.6, l * .68), a = y(Math.max(o, c)), q = e.find(z => z[0] === t), s = q?.[1]; return `<g class="${c >= o ? 'up' : 'dn'}"><rect x="${f(g - .4)}" y="${f(y(u))}" width=".8" height="${f(Math.max(.8, y(v) - y(u)))}"/><rect x="${f(g - w / 2)}" y="${f(a)}" width="${f(w)}" height="${f(Math.max(1, y(Math.min(o, c)) - a))}"/></g>${s ? `<g class="sg ${s > 0 ? 'up' : 'dn'}"><rect x="${f(Math.max(0, Math.min(L - D - 32, g - 16)))}" y="${f(s > 0 ? y(v) + 4 : y(u) - 19)}" width="32" height="15" rx="3"/><text x="${f(Math.max(16, Math.min(L - D - 16, g)))}" y="${f(s > 0 ? y(v) + 15 : y(u) - 8)}" text-anchor="middle">${s > 0 ? 'BUY' : 'SELL'}</text></g>` : ''}`; }).join('');
+    const trait = (v, c, n) => v > lo - 1e-15 && v < hi + 1e-15 ? `<path class="${c}" d="M0 ${f(y(v))}H${L - D}"/><text x="${L - D + 4}" y="${f(y(v) + 4)}">${n}</text>` : '';
+    return `<div class="bou sig"><svg viewBox="0 0 ${L} ${H}" role="img" aria-label="Bougies de 15 minutes, avec les signaux BUY et SELL">${corps}${p ? trait(p.stop, 'l-stop', 'Stop') + trait(p.but, 'l-but', 'But') : ''}<path class="fin" d="M0 ${f(y(prix))}H${L - D + 2}"/><rect class="et-p" x="${L - D + 2}" y="${f(y(prix) - 9)}" width="${D - 2}" height="18" rx="2"/><text class="et-t" x="${L - D / 2 + 1}" y="${f(y(prix) + 4)}" text-anchor="middle" textLength="${D - 8}" lengthAdjust="spacingAndGlyphs">${court(prix)}</text><text x="0" y="${H - 2}">${h(b[0][0])}</text><text x="${L - D}" y="${H - 2}" text-anchor="end">maintenant</text></svg></div>`;
+  }
   function essai(S) {
-    const x = S.essai; if (!x) return ''; const k = x.crypto, j = Math.floor((S.now - x.debut) / 864e5);
-    return `<p class="petit doux">${N(x.somme, 0)} € inventés, vrais prix, ${j < 1 ? 'depuis aujourd’hui' : `depuis ${j} jour${j > 1 ? 's' : ''}`}. Elle joue tout le temps, sans le vote. Rien ici ne touche ton vrai argent.</p>
+    const x = S.essai; if (!x) return ''; const p = x.pos, sens = s => s > 0 ? 'BUY' : 'SELL', cl = s => s > 0 ? 'plus' : 'moins', y = x.lu, li = (a, b) => `<div class="ligne entre"><span class="doux">${a}</span><b>${b}</b></div>`;
+    return `<p class="petit doux">${N(x.somme, 0)} € inventés, vrais prix. BUY parie sur une hausse, SELL sur une baisse. Rien ici ne touche ton vrai argent.</p>
       <p class="virt">${vif('xvaleur')}</p><div class="duo gj2"><div><small>Aujourd’hui</small><b>${vif('xjour')}</b></div><div><small>Depuis le départ</small><b>${vif('xgain')}</b></div></div>
-      ${jauge(S, k, x)}${ordres(S, 3, x.mvts)}<button data-a="essai_neuf" style="margin-top:12px" ${attente ? 'disabled' : ''}>Recommencer</button>`;
+      <div class="jg"><div class="ligne entre"><b class="jg-n">${LOGO(x.crypto)}${nom(x.crypto)}</b><span class="petit doux">Bougies de 15 min</span></div>${signal()}
+      <p class="sg-e ${p ? cl(p.sens) : ''}"><b>${p ? `${sens(p.sens)} en cours` : 'ATTENDS'}</b>${p ? ` ${vif('xpos')}` : ''}</p>
+      ${p ? `<div class="liste petit">${li('Entrée', court(p.entree))}${li('Stop', court(p.stop))}${li('But', court(p.but))}${li('Mise', `${A(p.mise)} × ${p.levier}`)}${li('Le levier coupe à', court(p.coupe))}</div>` : `<p class="petit doux">${x.etat ? E(x.etat[0].toUpperCase() + x.etat.slice(1)) + '.' : 'Signal trouvé, entrée à la prochaine bougie.'}${y?.sens ? ` Mouvement : ${y.sens > 0 ? 'hausse' : 'baisse'}. Tendance 1 h : ${y.tendance > 0 ? 'hausse' : y.tendance < 0 ? 'baisse' : 'inconnue'}.` : ''}</p>`}</div>
+      <div class="ligne entre lev"><span>Levier</span><div class="seg" role="group" aria-label="Levier">${x.leviers.map(n => `<button data-a="essai_levier${n}" aria-pressed="${n === x.levier}" ${attente ? 'disabled' : ''}>×${n}</button>`).join('')}</div></div>
+      <p class="petit doux">Chaque trade mise ${N(100 * x.part, 0)} % du total. À ×${x.levier}, si le prix part de ${N(95 / x.levier, 0)} % dans le mauvais sens, la mise est perdue. Un changement compte pour le prochain trade.</p>
+      ${x.nb ? `<div class="liste">${x.trades.map(t => `<div class="ligne entre"><span><b class="${cl(t.sens)}">${sens(t.sens)}</b> ×${t.levier}<br><small class="doux">${E(t.raison)}, ${new Date(t.sortie).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><b class="${t.pnl < 0 ? 'moins' : 'plus'}">${G(t.pnl)}</b></div>`).join('')}</div><p class="petit doux">${x.gagnants} gagnant${x.gagnants > 1 ? 's' : ''} sur ${x.nb}</p>` : '<p class="petit doux">Aucun trade pour l’instant. Les signaux sont rares.</p>'}
+      <button data-a="essai_neuf" style="margin-top:12px" ${attente ? 'disabled' : ''}>Recommencer</button>`;
   }
   /* Pour l'assistant : des faits, jamais un conseil. */
   function faits(S) {

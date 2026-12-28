@@ -48,7 +48,7 @@ window.INTEL = (() => {
     if (!c) return ''; const l = c.cryptos.filter(x => x.c !== 'PEPE').sort((a, b) => b.ok - a.ok || a.baisse - b.baisse), pe = c.cryptos.find(x => x.c === 'PEPE'), [duo, tout] = c.paniers, n = tout.cryptos.length;
     return `<h2>Et sur d’autres cryptos ?</h2><p class="petit doux">Proposée dans Réglages si la grille a gagné au début et à la fin, avec une pire baisse sous ${c.baisse_max} %, et si acheter sur Revolut X ne coûte pas trop cher.</p><div class="liste">${l.map(x => ligne(`<span class="jg-n">${LOGO(x.c)}${E(nomC(x.c))}</span>`, !x.ok ? '<span class="doux">Non</span>' : S.grille.possibles[x.c] ? 'Proposée' : '<span class="doux">Écart trop cher</span>', `Début ${pct(x.debut, 0)}, fin ${pct(x.fin, 0)}, pire baisse ${N(x.baisse, 0)} %`)).join('')}</div>
       ${n > 2 ? `<h2>Deux cryptos ou ${n} ?</h2><div class="liste">${ligne('Bitcoin et Ether', pct(duo.fin, 0), `Pire baisse ${N(Math.max(duo.debut_baisse, duo.fin_baisse), 0)} %`)}${ligne(`Les ${n} ensemble`, pct(tout.fin, 0), `Pire baisse ${N(Math.max(tout.debut_baisse, tout.fin_baisse), 0)} %`)}</div><p class="petit doux">Sur la fin de la période. Les cryptos en plus sont choisies après coup : leur passé est flatteur.</p>` : ''}
-      ${pe ? `<h2>Et Pepe ?</h2><p>Sur ${N(pe.jours / 365, 1)} ans : ${pct(pe.toujours, 0)} sans le vote, avec une pire baisse de ${N(pe.toujours_baisse, 0)} %. C’est pour ça qu’elle joue en argent virtuel.</p>` : ''}`;
+      ${pe ? `<h2>Une grille sur Pepe ?</h2><p>Sur ${N(pe.jours / 365, 1)} ans : ${pct(pe.toujours, 0)} sans le vote, avec une pire baisse de ${N(pe.toujours_baisse, 0)} %.</p>` : ''}`;
   }
   /* Ce que les pertes apprennent : cinq ans rejoués, leçons prises au début, jugées à la fin. */
   function pertes(P) {

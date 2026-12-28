@@ -33,8 +33,8 @@ import controle
 import grille
 import ia
 import poche
+import signaux
 import strategie as S
-import virtuel
 from compte import PLAFOND, Compte, RevolutXReel, eu, fr, neuf, pc, px
 from prive import ComptePrive
 from revolutx import BASE, ErreurAPI, RevolutX
@@ -54,7 +54,7 @@ DUREE_REEL = 100  # jours avant extinction automatique du réel
 FORT = 8  # % en 24 h : au-delà, on prévient
 BORNES = {"somme": (4, PLAFOND, "Somme"), "perte_totale": (10, 60, "Perte totale")}
 DEPART = {"somme": 5, "perte_totale": 25, "cryptos": list(CLASSIQUES), "grille": list(grille.CRYPTOS), "rythme": "calme"}
-FOLLE, INVENTE = "PEPE", 100.0  # la grille en argent virtuel : une crypto très agitée, 100 € inventés
+FOLLE, INVENTE = "PEPE", 100.0  # le BUY / SELL en argent virtuel : une crypto très agitée, 100 € inventés
 NOTE = {**S.DEFAUT, **S.PROFILS["equilibre"]}  # réglage unique de la note sur 100, qui n'est plus qu'une information
 
 
@@ -107,22 +107,11 @@ class Robot:
         self.poches = poche.Poches(self.e, courtier, self.noter, self.prevenir, sauver)
         self.poches.retirer()
         self.grille = grille.Grille(self.e["grille"], self.e["reglages"], courtier, self.noter, self.prevenir, sauver, self.e["taker"])
-        if "rythme" not in (self.e.get("essai") or {}).get("grille", {}):  # la première version, à 4 %, repart à zéro
+        if (self.e.get("essai") or {}).get("genre") != "signaux":  # 28/12/2026 : le BUY / SELL remplace la grille virtuelle
             self._essai_neuf(now)
-        self._brancher_essai()
 
-    def _brancher_essai(self):
-        """Argent virtuel : un faux compte, les vrais prix, aucun message et aucune clé."""
-        x, muet = self.e["essai"], lambda *a, **k: None
-        self.faux_compte = virtuel.CompteVirtuel(x["compte"], self.client, self.e["taker"])
-        faux = RevolutXReel(self.faux_compte, attendre=muet)
-        faux.plafond = 1e9
-        self.essai = grille.Grille(x["grille"], {"perte_totale": 99}, faux, muet, muet, muet, self.e["taker"], vote=False)
-
-    def _essai_neuf(self, now):
-        g = grille.neuve(INVENTE, now, cryptos=(FOLLE,), rythme="vif")
-        g["actif"] = True
-        self.e["essai"] = {"compte": virtuel.neuf(INVENTE, now), "grille": g}
+    def _essai_neuf(self, now, levier=signaux.LEVIER):
+        self.e["essai"] = signaux.neuf(INVENTE, now, levier)
 
     def _migrer(self, now):
         """27/12/2026 : plus d'argent inventé, et la grille remplace l'ancienne règle. Elle reste éteinte tant que la personne ne l'allume pas."""
@@ -275,9 +264,14 @@ class Robot:
         return f"La grille est prolongée de {DUREE_REEL} jours"
 
     def _c_essai_neuf(self, c):
-        self._essai_neuf(self.now())
-        self._brancher_essai()
-        return "La grille PEPE repart avec 100 € inventés"
+        self._essai_neuf(self.now(), self.e["essai"]["levier"])
+        return "Pepe repart avec 100 € inventés"
+
+    def _c_essai_levier(self, c):
+        if c["levier"] not in signaux.LEVIERS or isinstance(c["levier"], bool):
+            raise ValueError("Levier inconnu")
+        self.e["essai"]["levier"] = c["levier"]
+        return f"Levier x{c['levier']} pour le prochain trade virtuel"
 
     def _c_grille_off(self, c):
         if not self.grille.e["actif"] and not self.grille.occupee():
@@ -571,18 +565,19 @@ class Robot:
                     self.prevenir("⚠️ La grille a un souci", f"{texte[0].upper()}{texte[1:]}. Je réessaie au prochain passage.", urgent=not g.e["actif"])
 
     def faire_essai(self):
-        """La grille PEPE, en argent virtuel. Une panne ici ne gêne jamais la vraie."""
-        if f"{FOLLE}-EUR" not in self.prix:
+        """BUY / SELL sur Pepe, en argent virtuel. Ne lit que des prix publics. Une panne ici ne gêne jamais la vraie grille."""
+        t, e, now = self.prix.get(f"{FOLLE}-EUR"), self.e["essai"], self.now()
+        if not t or now // signaux.PAS * signaux.PAS <= e["vu"] and e.get("bou"):
             return
         try:
-            self.faux_compte.avancer(self.prix, self.now())
-            souci = self.essai.passer(self.now(), self.prix, self.prix_t, self.infos, None)
-            if souci:
-                raise souci
-            print("::notice::Grille PEPE en argent virtuel : passage fait")
+            b = self.client.bougies(f"{FOLLE}-EUR", now // signaux.PAS * signaux.PAS - signaux.HISTOIRE, now, 15)
+            if b:
+                lu = signaux.avancer(e, b, (t["ask"] - t["bid"]) / (t["ask"] + t["bid"]))
+                e["bou"], e["lu"] = [x[:5] for x in b[-64:]], {k: v for k, v in lu[-1].items() if k != "pret"}
+            print("::notice::PEPE en argent virtuel : passage fait")
         except Exception as err:
             self.panne("PEPE en argent virtuel", err)
-            print(f"::warning::Grille PEPE en panne ({type(err).__name__})")
+            print(f"::warning::PEPE virtuel en panne ({type(err).__name__})")
 
     def lire_actus(self):
         """Une fois par heure. Une panne ici ne gêne jamais le bot."""
@@ -758,10 +753,12 @@ class Robot:
                 "buts": self.e.get("buts", {}), "duree": DUREE_REEL, "ntfy": self.e.get("ntfy") or {"mode": "off"}, "alertes": self.e.get("alertes", []), "soldes": sold[::max(1, len(sold) // 400)] + sold[-1:]}
 
     def _vue_essai(self, minuit):
-        g, e = self.essai, self.essai.e
-        pas = max(1, len(e["courbe"]) // 300)
-        return {**g.vue(self.infos), "crypto": FOLLE, "somme": e["somme"], "valeur": g.valeur(), "debut": e["debut"], "jour": self._du_jour(g, minuit), "courbe": e["courbe"][::pas] + e["courbe"][-1:],
-                "ventes": len(e["trades"]), "gains": sum(t["pnl"] for t in e["trades"])}
+        e, now, t = self.e["essai"], self.now(), self.prix.get(f"{FOLLE}-EUR") or {}
+        prix = (t["bid"] + t["ask"]) / 2 if t.get("ask") else (e.get("bou") or [[0] * 5])[-1][4]
+        v = signaux.valeur(e, prix, now)
+        avant = [x for x in e["courbe"] if x[0] <= minuit]
+        return {**{k: e.get(k) for k in ("somme", "cash", "levier", "debut", "pos", "etat", "etiquettes", "bou", "lu")}, "crypto": FOLLE, "valeur": v, "prix": prix, "jour": v - (avant[-1][1] if avant else e["somme"]),
+                "leviers": signaux.LEVIERS, "part": signaux.MISE, "frais": signaux.FRAIS, "garde": signaux.FINANCEMENT, "trades": e["trades"][:-7:-1], "nb": len(e["trades"]), "gagnants": sum(x["pnl"] > 0 for x in e["trades"])}
 
     def _restes(self):
         r, p = self.poches.vue(), self.ancien.e["position"]

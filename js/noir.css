@@ -91,3 +91,6 @@ span[data-vif]{display:inline-block}
 .puces button:has(.lg),.seg button:has(.lg){display:inline-flex;align-items:center;justify-content:center}.puces button .lg,.seg button .lg{width:20px;height:20px;margin-right:8px}h2 .lg,h3 .lg{display:inline-block}h3 .lg,h2 .lg{margin-right:8px}
 .jg,.jg:first-child,.jg-t+.jgs .jg:first-child{padding:18px 16px;margin-top:16px;border:1px solid var(--trait);border-radius:6px;background:var(--fond)}.jgs+.jg-x{margin-top:14px}
 .tps{display:flex;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--trait);font-size:15px;line-height:1.4}.tps small{color:var(--doux);font-size:13px}
+
+/* BUY / SELL en argent virtuel */
+.bou .l-stop{stroke:var(--moins);stroke-width:1.2;stroke-dasharray:4 3}.bou .l-but{stroke:var(--plus);stroke-width:1.2;stroke-dasharray:4 3}.bou svg .sg text{font-size:10px;font-weight:700;fill:var(--fond)}.sg-e{font-size:20px;margin:12px 0 6px}.lev{margin:18px 0 8px}.lev+p{margin-bottom:14px}

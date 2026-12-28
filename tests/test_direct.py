@@ -5,6 +5,7 @@ import unittest
 from decimal import Decimal as D
 
 import grille
+import signaux
 import labo_grille as L
 import strategie as S
 from revolutx import ErreurAPI
@@ -561,43 +562,57 @@ class Direct(Base):
 
     # ---------------------------------------------------------------- argent virtuel
     def test_pepe_virtuel_ne_touche_jamais_au_vrai_compte(self):
-        self.x.b["PEPE-EUR"] = [[z[0], *[y * 1e-10 for y in z[1:5]], z[5]] for z in self.x.b["BTC-EUR"]]
-        self.x.force["PEPE-EUR"] = p = 4e-6
-        self.x.px, px = lambda k: D(repr(self.x.force[k])) if k == "PEPE-EUR" else px(k), self.x.px
-        self.r.lire_marche()
-        self.r.infos["PEPE-EUR"]["pas"], self.r.infos["PEPE-EUR"]["pas_prix"] = "1", "0.0000000001"
-        r, labo = random.Random(5), L.Grille(.35, .02, "stop", .0002)
-        labo.ouvrir(p)
-        self.r.faire_essai()
-        self.assertEqual(self.r.e["erreurs"], {})
-        e = self.r.essai
-        self.assertEqual(sum(o["status"] == "new" for o in self.r.faux_compte.e["ordres"].values()), 36)
-        for i in range(200):
-            o, p = p, p * (1 + r.gauss(0, .02))
-            labo.bougie(o, max(o, p), min(o, p), p)
-            self.x.force["PEPE-EUR"] = p
-            self.x.now += 60_000
-            self.r.lire_prix()
-            if i == 90:  # l'état passe par le fichier chiffré
-                self.r = self.robot(json.loads(json.dumps(self.r.e)))
-                self.r.lire_marche()
-                self.r.infos["PEPE-EUR"]["pas"], self.r.infos["PEPE-EUR"]["pas_prix"] = "1", "0.0000000001"
-                e = self.r.essai
+        now, r = self.x.now // signaux.PAS * signaux.PAS, random.Random(4)
+        b, p = [], 4e-6
+        for i in range(2600):
+            o = p
+            q = [p := p * (1 + r.gauss(0, .003)) for _ in range(5)]
+            b.append([now + (i - 1500) * signaux.PAS, o, max(o, *q), min(o, *q), p, 1.0])
+        lire, self.r.client.bougies = self.r.client.bougies, lambda k, a, z, m=60: [x for x in b if a <= x[0] and x[0] + signaux.PAS <= z] if (k, m) == ("PEPE-EUR", 15) else lire(k, a, z, m)
+        self.r.prix["PEPE-EUR"] = {"bid": 4e-6 * .9995, "ask": 4e-6 * 1.0005}
+        self.assertEqual((self.r.e["essai"]["genre"], self.r.e["essai"]["cash"]), ("signaux", 100))
+        self.assertFalse(self.dire("essai_levier", levier=50)["ok"])
+        self.assertTrue(self.dire("essai_levier", levier=10)["ok"])
+        for i in range(500):
+            self.x.now += 2 * signaux.PAS
             self.r.faire_essai()
+        e = self.r.e["essai"]
         self.assertEqual(self.r.e["erreurs"], {})
-        self.assertTrue(-.03 < e.valeur() / 100 - labo.valeur(p) < .01, (e.valeur(), labo.valeur(p)))
-        s = self.r.faux_compte.soldes()
-        vrai = s["EUR"]["total"] + s["PEPE"]["total"] * self.r.prix["PEPE-EUR"]["bid"] * .9991
-        self.assertAlmostEqual(e.valeur(), vrai, delta=.02)  # la grille et le faux compte sont d'accord
-        self.assertGreater(len(e.e["trades"]), 5)
+        self.assertGreater(len(e["trades"]), 3)
+        self.assertTrue(all(t["levier"] == 10 for t in e["trades"]))
+        self.assertAlmostEqual(e["cash"], 100 + sum(t["pnl"] for t in e["trades"]) - (e["pos"] or {"frais": 0})["frais"], places=6)
         self.assertEqual((self.achats(), self.x.ordres, self.r.e["notif"]["liste"], self.g.e["mvts"]), ([], {}, [], []))
         v = json.loads(json.dumps(self.r.vue(), allow_nan=False))["essai"]
-        self.assertEqual((v["crypto"], v["somme"], list(v["cases"])), ("PEPE", 100, ["PEPE"]))
+        self.assertEqual((v["crypto"], v["somme"], v["levier"], len(v["bou"])), ("PEPE", 100, 10, 64))
         self.assertTrue(self.dire("essai_neuf")["ok"])
-        self.assertEqual((self.r.essai.valeur(), self.r.essai.e["trades"]), (100, []))
-        self.x.pannes.add("tout")
+        self.assertEqual((self.r.e["essai"]["cash"], self.r.e["essai"]["trades"], self.r.e["essai"]["levier"]), (100, [], 10))
+        self.r.client.bougies = None
         self.r.faire_essai()  # une panne ici ne casse rien
         self.assertEqual(self.r.probleme, "")
+
+    def test_signaux_stop_but_et_levier(self):
+        plat = lambda i, h, l: [i * signaux.PAS, 100, h, l, 100]
+        for sens, haut, bas, levier, raison, gain in ((1, 107, 100, 5, "But", 6), (1, 100, 96, 5, "Stop", -3), (-1, 104, 100, 5, "Stop", -3), (-1, 100, 93, 5, "But", 6), (1, 100, 94, 40, "Coupé par le levier", -2.375), (1, 107, 96, 5, "Stop", -3)):
+            e = signaux.neuf(100, 0, levier)
+            signaux.ouvrir(e, sens, 100, 100 - 3 * sens, 100 + 6 * sens, 0)
+            signaux.avancer(e, [plat(0, haut, bas)])
+            t, n = e["trades"][0], 20 * levier
+            self.assertEqual(t["raison"], raison)
+            self.assertAlmostEqual(t["pnl"], n * gain / 100 - 2 * n * signaux.FRAIS, delta=.02 * levier / 5)
+        e = signaux.neuf(100, 0, 20)
+        signaux.ouvrir(e, 1, 100, 97, 106, 0)
+        self.assertEqual(signaux.pnl(e["pos"], 1, 0), -20)  # jamais plus que la mise
+
+    def test_signal_ne_lit_pas_l_avenir(self):
+        r, b, p = random.Random(8), [], 100.0
+        for i in range(3000):
+            o = p
+            q = [p := p * (1 + r.gauss(0, .003)) for _ in range(5)]
+            b.append([i * signaux.PAS, o, max(o, *q), min(o, *q), p])
+        tout = signaux.analyser(b)
+        self.assertGreater(sum(x["signal"] for x in tout), 2)
+        for n in (300, 1555, 2801):
+            self.assertEqual(signaux.analyser(b[:n]), tout[:n])
 
     # ---------------------------------------------------------------- mêmes règles que le Labo
     def test_meme_resultat_que_le_labo(self):
