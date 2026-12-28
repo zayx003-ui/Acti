@@ -40,6 +40,7 @@ export function createChart(el, { onPick }) {
       if (shown !== key) { shown = key; ch.timeScale().setVisibleLogicalRange({ from: Math.max(-1, c.length - (el.clientWidth < 600 ? 55 : 120)), to: c.length + 3 }); }
       return A;
     },
+    vue(r) { if (!r) return ch.timeScale().getVisibleLogicalRange(); ch.timeScale().setVisibleLogicalRange(r); },
     pick(on) { el.classList.toggle('picking', on); }, fit: () => ch.timeScale().fitContent(),
     shot: () => new Promise(r => ch.takeScreenshot().toBlob(r, 'image/png')), destroy: () => ch.remove(), get data() { return cur; },
   };
@@ -47,7 +48,7 @@ export function createChart(el, { onPick }) {
 export function miniLine(vals, w = 110, h = 34) { if (!vals || vals.length < 2) return ''; const a = Math.min(...vals), b = Math.max(...vals), y = v => h - 3 - (b === a ? .5 : (v - a) / (b - a)) * (h - 6); return `<svg class="spark ${vals.at(-1) >= vals[0] ? 'up' : 'down'}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${vals.map((v, i) => (i ? 'L' : 'M') + (i / (vals.length - 1) * w).toFixed(1) + ' ' + y(v).toFixed(1)).join('')}"/></svg>`; }
 // Courbe de progression accessible : survol ou toucher pour lire la valeur.
 export function progress(el, pts, o) {
-  const { base, fmt, label, tone } = o; el._plein = { titre: label, dessiner: x => progress(x, pts, o) };
+  const { base, fmt, label, tone } = o; el._plein = pts.length > 1 ? { nom: label, pts: pts.map(p => [p.t, p.v]), f: fmt, c: `var(--${tone === 'down' ? 'moins' : 'plus'})` } : null;
   const draw = () => { const W = el.clientWidth, H = el.clientHeight || 220; if (!W) return; const v = pts.map(p => p.v), lo = Math.min(...v, base), hi = Math.max(...v, base), pad = (hi - lo) * .08 || 1, all = [{ t: null, v: base }, ...pts], X = i => 8 + i / (all.length - 1) * (W - 84), Y = x => 10 + (hi + pad - x) / (hi - lo + 2 * pad) * (H - 20);
     const d = all.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(''), last = all.at(-1);
     const far = [...new Set([lo, hi])].filter(x => Math.abs(Y(x) - Y(last.v)) > 16 && Math.abs(Y(x) - Y(base)) > 16);

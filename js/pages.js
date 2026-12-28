@@ -50,7 +50,7 @@ function graphiques(el, ctx) {
     else if ((b = q('[data-i]'))) { const k = b.dataset.i; on[k] = !on[k]; b.setAttribute('aria-pressed', on[k]); LS('ind', on); dessiner(); }
     else if ((b = q('[data-av]'))) { const k = b.dataset.av; av[k] = !av[k]; b.setAttribute('aria-pressed', av[k]); LS('av', av); dessiner(); }
     else if ((b = q('[data-t]'))) { const same = tool === b.dataset.t; stop(); if (!same && ch) { tool = b.dataset.t; b.setAttribute('aria-pressed', true); ch.pick(true); const h = $('#g-hint', el); h.hidden = false; h.textContent = tool === 'zone' ? 'Touche le premier bord de la zone.' : 'Touche le graphique au prix voulu.'; } }
-    else if ((b = q('[data-dd]'))) garder(traces().filter(d => String(d.id) !== b.dataset.dd)); else if (q('#g-fit')) ch?.fit(); else if (q('#g-grand')) window.PLEIN?.deplacer($('.cwrap', el)); };
+    else if ((b = q('[data-dd]'))) garder(traces().filter(d => String(d.id) !== b.dataset.dd)); else if (q('#g-fit')) ch?.fit(); else if (q('#g-grand')) window.PLEIN?.deplacer($('.cwrap', el), ch, (data?.[TF] || []).length); };
   lire(); let vu = ctx().S.now;
   return { maj() { if (ctx().S.now !== vu) { vu = ctx().S.now; lire(); } else if (data) dessiner(); }, fin() { fini = true; ch?.destroy(); } };
 }

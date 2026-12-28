@@ -52,19 +52,19 @@ window.SCALP = (() => {
     if (window.PAGE?.ecran() === 'Scalper') vue(1);
   }
 
-  function graphe(L = 340, H = 236) {
+  function graphe(L = 340, H = 236, v = { n: MONTRE, off: 0 }) {
     coin = null; const d = vus[cle()], z = lire(); if (!d || !z) return `<div class="bou vide petit doux">${rates > 2 ? 'Kraken ne répond pas. Je réessaie.' : 'Les bougies arrivent…'}</div>`;
-    const pas = minutes() * 6e4, tous = d.b.slice(L > 400 ? -Math.min(130, Math.round(L / 6)) : -MONTRE), de = d.b.length - tous.length, st = i => z.s[Math.min(i, z.s.length - 1)], pos = reel() ? X()?.pos : e.pos, en = pos && (pos.entree_prix || pos.prix);
+    const pas = minutes() * 6e4, fin_ = d.b.length - v.off, tous = d.b.slice(Math.max(0, fin_ - v.n), fin_), de = fin_ - tous.length, st = i => z.s[Math.min(i, z.s.length - 1)], pos = reel() ? X()?.pos : e.pos, en = pos && (pos.entree_prix || pos.prix);
     const yp0 = d.prix, lig = tous.map((_, i) => st(de + i)?.[1]).filter(Boolean), D = 58, lo = Math.min(...tous.map(x => x[3]), ...lig), hi = Math.max(...tous.map(x => x[2]), ...lig), y = v => 26 + (H - 70) * (hi - v) / (hi - lo || 1), l = (L - D) / tous.length, f = v => v.toFixed(1);
     const bou = tous.map(([, o, u, v, c], i) => { const g = i * l + l / 2, w = Math.max(1.6, l * .68), a = y(Math.max(o, c)); return `<g class="${c >= o ? 'up' : 'dn'}"><rect x="${f(g - .4)}" y="${f(y(u))}" width=".8" height="${f(Math.max(.8, y(v) - y(u)))}"/><rect x="${f(g - w / 2)}" y="${f(a)}" width="${f(w)}" height="${f(Math.max(1, y(Math.min(o, c)) - a))}"/></g>`; }).join('');
-    const yp = y(yp0); let traits = '', mots = '', cour = '', sens = 0;
+    const dans = yp0 >= lo && yp0 <= hi, yp = y(yp0); let traits = '', mots = '', cour = '', sens = 0;
     tous.forEach((x, i) => {
       const q = st(de + i); if (!q) return; const g = i * l + l / 2, neuf = q[0] !== sens;
       if (neuf) { if (cour) traits += `<path class="st ${sens > 0 ? 'h' : 'b'}" d="${cour}"/>`; if (sens && de + i < z.s.length) { const h = q[0] > 0, xx = Math.max(17, Math.min(L - D - 17, g)), yy = Math.max(2, Math.min(H - 32, h ? y(q[1]) + 6 : y(q[1]) - 22)); mots += `<g class="sg ${h ? 'up' : 'dn'}"><rect x="${f(xx - 17)}" y="${f(yy)}" width="34" height="16" rx="3"/><text x="${f(xx)}" y="${f(yy + 12)}" text-anchor="middle">${h ? 'BUY' : 'SELL'}</text></g>`; } cour = `M${f(g)} ${f(y(q[1]))}`; sens = q[0]; }
       else cour += `L${f(g)} ${f(y(q[1]))}`;
     }); traits += `<path class="st ${sens > 0 ? 'h' : 'b'}" d="${cour}"/>`;
     /* Pépite montre l'achat : elle se met du côté où elle cache le moins de bougies. */
-    coin = null; if (en && pos.entree || en && pos.t) {
+    coin = null; if (en && (pos.entree || pos.t) < tous.at(-1)[0] + pas) {
       const t = pos.entree || pos.t, i = tous.findLastIndex(x => x[0] <= t), avant = i < 0, X0 = avant ? 3 : i * l + l / 2, Y0 = Math.max(8, Math.min(H - 30, y(en))), W = 23, T = 34, M = L - D;
       const vide = (a, b) => tous.reduce((n, x, j) => { const g = j * l + l / 2; return n + (g > a - 2 && g < a + W + 2 && y(x[2]) < b + T && y(x[3]) > b ? 2 : 0) + (lig[j] && g > a && g < a + W && y(st(de + j)?.[1]) > b && y(st(de + j)?.[1]) < b + T ? 1 : 0); }, 0);
       const l0 = [[X0 + 10, Y0 + 8], [X0 + 10, Y0 - T - 8], [X0 - W - 10, Y0 + 8], [X0 - W - 10, Y0 - T - 8], [X0 + 22, Y0 - 16], [X0 - W - 22, Y0 - 16], [X0 + 30, Y0 + 22], [X0 - W - 30, Y0 - T - 22]].map(([a, b]) => [Math.max(0, Math.min(M - W, a)), Math.max(0, Math.min(H - T - 16, b))]).filter(([a, b]) => X0 < a - 4 || X0 > a + W + 4 || Y0 < b - 4 || Y0 > b + T + 4);
@@ -73,7 +73,7 @@ window.SCALP = (() => {
       const lg = Math.hypot(dx, dy) || 1, f0 = Math.min(.8, 9 / lg); mots += `<path class="mont" d="M${f(ex + (X0 - ex) * f0)} ${f(ey + (Y0 - ey) * f0)}L${f(X0)} ${f(Y0)}"/><circle class="ici" cx="${f(X0)}" cy="${f(Y0)}" r="2.6"/>`;
     }
     const eti = (v, yy, c) => `<rect class="${c}" x="${L - D + 2}" y="${f(yy - 9)}" width="${D - 2}" height="18" rx="2"/><text class="et-t" x="${L - D / 2 + 1}" y="${f(yy + 4)}" text-anchor="middle" textLength="${Math.min(D - 8, court(v).length * 6.4)}" lengthAdjust="spacingAndGlyphs">${court(v)}</text>`, yl = y(z.ligne), yl2 = Math.abs(yl - yp) < 19 ? yp + (yl >= yp ? 19 : -19) : yl;
-    return `<div class="bou sig"><svg viewBox="0 0 ${L} ${H}" role="img" aria-label="${nom(crypto_())}, bougies de ${minutes()} minutes. SuperTrend est en ${z.sens > 0 ? 'BUY' : 'SELL'}.">${bou}${traits}${mots}${en && en > lo && en < hi ? `<path class="ent" d="M0 ${f(y(en))}H${L - D}"/><text x="${L - D - 2}" y="${f(y(en) + (y(en) - 14 < yp && y(en) > yp ? 13 : -4))}" text-anchor="end">Ton achat</text>` : ''}<path class="fin" d="M0 ${f(yp)}H${L - D + 2}"/>${eti(z.ligne, yl2, z.sens > 0 ? 'et-h' : 'et-b')}${eti(d.prix, yp, 'et-p')}<text x="0" y="${H - 3}">${heure(tous[0][0])}</text><text x="${L - D}" y="${H - 3}" text-anchor="end">${heure(Date.now())}</text></svg></div>`;
+    return `<div class="bou sig"><svg viewBox="0 0 ${L} ${H}" role="img" aria-label="${nom(crypto_())}, bougies de ${minutes()} minutes. SuperTrend est en ${z.sens > 0 ? 'BUY' : 'SELL'}.">${bou}${traits}${mots}${en && en > lo && en < hi ? `<path class="ent" d="M0 ${f(y(en))}H${L - D}"/><text x="${L - D - 2}" y="${f(y(en) + (y(en) - 14 < yp && y(en) > yp ? 13 : -4))}" text-anchor="end">Ton achat</text>` : ''}${dans ? `<path class="fin" d="M0 ${f(yp)}H${L - D + 2}"/>` : ''}${v.off ? '' : eti(z.ligne, yl2, z.sens > 0 ? 'et-h' : 'et-b')}${dans ? eti(d.prix, yp, 'et-p') : ''}${L > 400 ? PLEIN.temps(tous, L - D, H - 3, !v.off) : `<text x="0" y="${H - 3}">${heure(tous[0][0])}</text><text x="${L - D}" y="${H - 3}" text-anchor="end">${heure(Date.now())}</text>`}</svg></div>`;
   }
   let coin = null;
   function montrer(z = document.getElementById('sc-pp')) {
@@ -183,5 +183,5 @@ window.SCALP = (() => {
   });
   document.addEventListener('input', v => { if (v.target.id === 'sc-s') { const s = somme(); if (s) { e.somme[e.mode] = s; if (reel()) e.choisie = true; garder(); } vivre(); } });
   const faits = S => { const x = S.scalp; return !x ? '' : ` SCALPING (la personne appuie elle-même sur BUY, vrais euros) : ${x.pos ? `${nom(x.pos.k)} en cours, payé ${A(x.pos.paye)}, stop à ${court(x.pos.stop)} euros` : 'rien en cours'}. ${x.nb} terminés, ${x.gagnants} gagnants, total ${A(x.gagne)}. À PART, Pepe en argent virtuel.`; };
-  return { titre, graphe, montrer, page, faits, supertrend, etat: () => e, prevenir };
+  return { combien: () => vus[cle()]?.b.length || 0, titre, graphe, montrer, page, faits, supertrend, etat: () => e, prevenir };
 })();

@@ -29,6 +29,10 @@ window.DIRECT = (() => {
       if (b?.length) { courbe[k] = b.map(x => [x[0] * 1000, +x[1], +x[2], +x[3], +x[4]]).slice(-n); if (prix(k)) avancer(k, prix(k)); }
     } catch { /* les bougies attendront */ }
   }
+  /* Plein écran : toutes les bougies que Kraken veut bien donner (720), pour reculer dans le passé. */
+  const passe = {};
+  async function reculer(k) { const d = duree; if (passe[k]?.d === d && Date.now() - passe[k].t < 3e5) return; try { const b = trouve(await lire(`OHLC?pair=${k2(k)}EUR&interval=${DUREES[d][0]}`), k); if (b?.length) passe[k] = { d, t: Date.now(), b: b.map(x => [x[0] * 1000, +x[1], +x[2], +x[3], +x[4]]) }; } catch { /* on garde les bougies du moment */ } }
+  const toutes = k => { const b = bougies(k), p = passe[k]; if (!b) return null; if (p?.d !== duree) return b; const v = p.b.filter(x => x[0] < b[0][0]); return v.length && b[0][0] - v.at(-1)[0] <= pas() * 2 ? [...v, ...b] : b; };
   function avancer(k, p) {
     const b = courbe[k]; if (!b?.length) return; const d = Math.floor(Date.now() / pas()) * pas(), z = b.at(-1);
     if (z[0] < d) { b.push([d, z[4], Math.max(z[4], p), Math.min(z[4], p), p]); if (b.length > DUREES[duree][1]) b.shift(); } else { z[4] = p; z[2] = Math.max(z[2], p); z[3] = Math.min(z[3], p); }
@@ -52,5 +56,5 @@ window.DIRECT = (() => {
     occupe = true; try { await prendre(); GRILLE.vivre(); verifier(); } finally { occupe = false; }
   }
   setInterval(battre, 5e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) battre(); });
-  return { prix, bougies, duree: () => duree, durees: Object.keys(DUREES), choisir, battre, eveil: () => { if (Date.now() - t > 4e3) setTimeout(battre, 60); }, t: () => Date.now() - t < 45e3 ? t : 0 };
+  return { reculer, toutes, prix, bougies, duree: () => duree, durees: Object.keys(DUREES), choisir, battre, eveil: () => { if (Date.now() - t > 4e3) setTimeout(battre, 60); }, t: () => Date.now() - t < 45e3 ? t : 0 };
 })();
