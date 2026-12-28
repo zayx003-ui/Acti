@@ -1,4 +1,4 @@
 Logos des cryptos, seulement pour les reconnaître dans l'appli. Chaque logo appartient à son projet.
-- BTC, ETH, SOL, DOGE, LINK, AVAX, XRP, ADA, DOT, BNB, TRX, TON, UNI, LTC, HYPE, ENA, ONDO, VVV, TRUMP, SUI, APT, NEAR, ATOM, ICP, POL, ARB, RENDER, AAVE, XLM, PEPE : images données par le propriétaire de l'appli.
-- ALGO, BCH, FET, HBAR, DASH, STX, INJ, TIA, STRK, SPX, ETC, MAGIC : cryptocurrency-icons 0.18.1, https://github.com/spothq/cryptocurrency-icons (CC0 1.0), et @web3icons/core 4.1.1, https://github.com/0xa3k5/web3icons (MIT), avec un anneau ajouté.
+- Toutes les images ont été données par le propriétaire de l'appli.
+- FET : points du logo repris de cryptocurrency-icons 0.18.1 (CC0 1.0) ou @web3icons/core 4.1.1 (MIT).
 - PEPE est une grenouille originale, ce n'est pas son logo officiel.
