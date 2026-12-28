@@ -86,6 +86,24 @@ class Coffre:
 b64 = lambda x: base64.b64encode(x).decode()
 
 
+class Cede(Exception):
+    """Quelqu'un attend : on arrête de lire de simples informations."""
+
+
+def attend_derriere():
+    """Un autre passage attend-il que celui-ci finisse ? Au moindre doute, non."""
+    depot, cle = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GH_TOKEN")
+    if not depot or not cle:
+        return False
+    try:
+        q = urllib.request.Request(f"https://api.github.com/repos/{depot}/actions/workflows/bot.yml/runs?event=workflow_dispatch&per_page=5",
+                                   headers={"Authorization": "Bearer " + cle, "Accept": "application/vnd.github+json", "User-Agent": "ACTI/2.0"})
+        with urllib.request.urlopen(q, timeout=5) as r:
+            return any(x["status"] in ("pending", "queued") for x in json.load(r)["workflow_runs"])
+    except Exception:
+        return False
+
+
 class Robot:
     def __init__(self, etat, client, prive=None, horloge=None, attendre=time.sleep, enregistrer=lambda e: None):
         self._horloge = horloge or (lambda: time.time() * 1000)
@@ -96,6 +114,7 @@ class Robot:
             "version": 3, "reglages": dict(DEPART), "decisions": {}, "heure_faite": 0, "journal": [], "commandes": [],
             "notif": {"cle": b64(os.urandom(32)), "n": 0, "liste": []}, "semaine": "", "reel": neuf(DEPART["somme"], now), "solde": None, "taker": S.DEFAUT["frais"], "erreurs": {}}
         self.prix, self.infos, self.series, self.probleme, self.dispo, self.brut = {}, {}, {}, "", {}, {}
+        self.file_attente, self._cede, self._vu_file, self._infos_t = lambda: False, False, -1e9, 0
         self.prix_t = None
         self.passe = {}  # bougies horaires déjà lues aux passages d'avant : {paire: [début demandé, bougies]}
         sauver = lambda: enregistrer(self.e)
@@ -492,6 +511,15 @@ class Robot:
         if not self.prix:
             raise ErreurAPI("Aucun prix reçu")
 
+    def ceder(self):
+        """Vrai s'il faut écourter les simples informations : quelqu'un attend derrière, ou elles durent depuis plus d'une minute."""
+        t = time.monotonic()
+        self._infos_t = self._infos_t or t
+        if not self._cede and t - self._vu_file >= 3:
+            self._vu_file = t
+            self._cede = t - self._infos_t > 60 or bool(self.file_attente())
+        return self._cede
+
     def analyser(self):
         """Une fois par heure : tendance et note de chaque crypto. Des informations seulement : rien n'est acheté ici."""
         now = self.now()
@@ -505,14 +533,21 @@ class Robot:
         choisies = [p for p in self.infos if p == "BTC-EUR" or p.split("-")[0] in self.e["reglages"]["cryptos"]]
         if now - cible - HEURE < 20 * 60_000:  # Revolut X publie ses bougies en retard : on repassera, au lieu de faire attendre les ordres et les boutons
             for p in choisies:
+                if self.ceder():
+                    return
                 b = self._bougies(p, cible)
                 if not b or b[-1][0] < cible:
                     return
-        self._analyser_lot(choisies, cible, 1)
+        try:
+            self._analyser_lot(choisies, cible, 1)
+        except Cede:  # rien n'est perdu : ce qui est lu est gardé, la suite au prochain passage
+            return
         self.e["heure_faite"] = cible
         try:  # les autres cryptos : ensuite, et sans pouvoir gêner la suite
             autres = [p for p in self.infos if p not in choisies]
             self._analyser_lot([p for k, p in enumerate(autres) if p not in self.e["decisions"] or (cible // HEURE + k) % TOUR == 0], cible, 1)
+        except Cede:
+            return
         except Exception as err:
             self.panne("Cryptos surveillées", err)
         self.noter(f"Analyse : {len(self.infos)} cryptos")
@@ -552,6 +587,8 @@ class Robot:
         absentes = list(paires)
         for k in range(essais):
             for p in list(absentes):
+                if self.ceder():
+                    raise Cede
                 b = self._bougies(p, cible)
                 if b and b[-1][0] == cible:
                     self.series[p], self.brut[p] = S.analyser(b), b
@@ -608,7 +645,9 @@ class Robot:
         self.faire_grille()
         self.faire_scalp()
         if not presse:
+            t = time.monotonic()
             self.analyser()
+            print(f"::notice::Analyse : {time.monotonic() - t:.0f} s{', écourtée' if self._cede else ''}")
         self.resumer()
         self.annoncer()
         if not presse:
@@ -684,6 +723,7 @@ class Robot:
             nom = p.split("-")[0]
             g = ancien(nom)
             suivie = nom in self.e["reglages"]["cryptos"]
+            presse = presse or self.ceder()
             try:
                 if not g or not g["h"] or not presse and g["h"][-1][0] < (cible if suivie else cible - (TOUR - 1) * HEURE):
                     b = self.brut.get(p)  # déjà téléchargées pour l'analyse : rien à redemander
@@ -896,6 +936,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
         except Exception:
             cle_ko = ValueError("Clé privée illisible : recopie-la en entier dans le secret REVX_PRIVEE")
     r = Robot(ancien, client or RevolutX(os.environ.get("ACTI_API", BASE)), prive, horloge, attendre, enregistrer)
+    r.file_attente = attend_derriere
     if note:
         r.noter(note)
     if cle_ko:
@@ -940,6 +981,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
     enregistrer(r.e)
     if r.infos:
         (site / "bougies").mkdir(exist_ok=True)
+        t = time.monotonic()
         try:
             for nom, g in r.graphes(ancien_graphe, bool(commande)).items():
                 (site / "bougies" / f"{nom}.json").write_text(json.dumps(g, separators=(",", ":")))
@@ -947,6 +989,7 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
                 (site / "bougies" / "passe.json.gz").write_bytes(gzip.compress(json.dumps(r.passe, separators=(",", ":")).encode(), 5))
         except Exception as err:  # un graphique en moins ne doit jamais gêner le bot
             r.panne("Graphiques", err)
+        print(f"::notice::Graphiques : {time.monotonic() - t:.0f} s{', écourtés' if r._cede else ''}")
     publier({"d": b64(coffre.fermer(json.dumps(r.vue(), ensure_ascii=False).encode(), b"acti")), "tours": TOURS})
     iv, n = os.urandom(12), r.e["notif"]
     g = r.grille

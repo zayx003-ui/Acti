@@ -138,6 +138,27 @@ class Passe(Base):
         self.assertEqual((dodo, self.r.e["heure_faite"]), ([], self.x.now // H * H - H))
         self.assertEqual(self.r.probleme, "")
 
+    def test_une_demande_qui_attend_ecourte_les_informations(self):
+        self.r.passage()
+        anciens = self.r.graphes()
+        self.x.now += 2 * H
+        fait, lus, vrai = self.r.e["heure_faite"], [], self.r.client.bougies
+        r = self.robot(json.loads(json.dumps(self.r.e)))
+        r.client.bougies = lambda p, *a: lus.append(p) or vrai(p, *a)
+        r.file_attente = lambda: True
+        try:
+            r.passage()
+            lus.clear()  # la grille a lu ce qu'il lui fallait
+            r.analyser()
+            g = r.graphes(anciens.get)
+        finally:
+            r.client.bougies = vrai
+        self.assertEqual((lus, r.e["heure_faite"], r.probleme), ([], fait, ""))
+        self.assertEqual(set(g), set(anciens))
+        r = self.robot(json.loads(json.dumps(r.e)))
+        r.passage()
+        self.assertGreater(r.e["heure_faite"], fait)
+
     def test_une_crypto_sans_echange_ne_bloque_pas_les_autres(self):
         dodo = []
         self.r.attendre = dodo.append

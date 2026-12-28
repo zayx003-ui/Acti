@@ -70,6 +70,7 @@ jobs:
           REVX_PRIVEE: ${{ secrets.REVX_PRIVEE }}
           COMMANDE: ${{ inputs.commande }}
           ACTION: ${{ inputs.action }}
+          GH_TOKEN: ${{ github.token }}  # seulement pour voir si une demande attend derrière
           ACTI_PAGE: https://zayx003-ui.github.io/Acti/
         run: python robot.py travail/acti.enc site
       - name: Joindre les derniers résultats du Labo
