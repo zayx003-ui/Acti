@@ -1,0 +1,17 @@
+name: Essai Litecoin
+on: {push: {branches: [essai-ltc]}}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          pip install -q cryptography
+          python - <<'P'
+          import time, json, urllib.request, scalp, garde
+          from revolutx import RevolutX
+          c = RevolutX(); _, p = c.prix(["LTC-EUR"]); t = p["LTC-EUR"]; now = int(time.time() * 1000)
+          b = c.bougies("LTC-EUR", now - scalp.HISTOIRE * 900000, now, 15); q = json.load(urllib.request.urlopen(urllib.request.Request("https://api.kraken.com/0/public/OHLC?pair=LTCEUR&interval=15", headers={"User-Agent": "x"})))["result"]
+          k = [[z[0] * 1000, *map(float, z[1:5])] for z in next(v for n, v in q.items() if n != "last")]
+          print(f"::notice::Litecoin écart {100 * (t['ask'] / t['bid'] - 1):.3f} %, garde {garde.refus(t, now)}, Revolut X {len(b)} bougies {scalp.lire(b, 15, now)}, Kraken {scalp.lire([z for z in k if z[0] + 900000 <= now], 15, now)}")
+          P
