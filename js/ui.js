@@ -3,12 +3,12 @@ export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document)
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = (o) => { const f = new Intl.NumberFormat('fr-FR', o); return v => f.format(v); };
 export const num = (v, d = 2) => (v == null || !isFinite(v) ? (v === Infinity ? '∞' : '—') : nf({ maximumFractionDigits: d, minimumFractionDigits: Math.min(d, 2) })(v));
-export const price = v => { if (v == null || !isFinite(v)) return '—'; const a = Math.abs(v), d = a >= 1000 ? 2 : a >= 10 ? 2 : a >= 1 ? 4 : a >= .01 ? 5 : a >= .001 ? 6 : 10; return nf({ maximumFractionDigits: d, minimumFractionDigits: a >= 10 ? 2 : 0 })(v); };
+export const price = v => { if (v == null || !isFinite(v)) return '—'; const a = Math.abs(v); return nf(a >= .1 || !a ? { maximumFractionDigits: 2, minimumFractionDigits: 2 } : { maximumSignificantDigits: a >= .01 ? 2 : 3 })(v); };
 export const eur = v => (v == null || !isFinite(v) ? '—' : nf({ style: 'currency', currency: 'EUR' })(v));
 export const sEur = v => (v == null ? '—' : (v > 0 ? '+' : '') + eur(v));
 export const pct = (v, d = 2) => (v == null || !isFinite(v) ? '—' : num(v, d) + ' %');
 export const sPct = v => (v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : '') + pct(v));
-export const qty = v => (v == null || !isFinite(v) ? '—' : nf({ maximumSignificantDigits: 6 })(v));
+export const qty = v => (v == null || !isFinite(v) ? '—' : nf(Math.abs(v) >= 1 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 2 })(v));
 export const sign = v => (v > 0 ? 'up' : v < 0 ? 'down' : 'mut');
 export const big = v => (v == null ? '—' : nf({ notation: 'compact', maximumFractionDigits: 1 })(v));
 export const dt = t => (t ? new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');

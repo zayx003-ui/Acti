@@ -6,7 +6,7 @@ import * as R from './risk.js';
 import { jeux } from './jeux.js';
 import { $, $$, esc, ic, price, num, pct, sPct, sign, eur as eur2, seg, field, trendTag, empty, parseNum, qty } from './ui.js';
 
-const eur = v => v == null || !isFinite(v) ? '—' : window.CACHE?.() ? '••• €' : Math.abs(v) < 100 && Math.abs(v * 100 - Math.round(v * 100)) > .02 ? v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' €' : eur2(v);
+const eur = v => v == null || !isFinite(v) ? '—' : window.CACHE?.() ? '••• €' : eur2(v);
 const sEur = v => (v > 0 ? '+' : '') + eur(v), sym = p => p.split('-')[0];
 const dt = t => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const LS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem('acti.' + k)); localStorage.setItem('acti.' + k, JSON.stringify(v)); } catch { return null; } };

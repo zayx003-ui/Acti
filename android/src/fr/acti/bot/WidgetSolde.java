@@ -26,7 +26,7 @@ public class WidgetSolde extends AppWidgetProvider {
     private static String euros(double v, boolean signe) {
         NumberFormat f = NumberFormat.getNumberInstance(Locale.FRANCE);
         f.setMinimumFractionDigits(2);
-        f.setMaximumFractionDigits(Math.abs(v) < 1 && v != 0 ? 3 : 2);
+        f.setMaximumFractionDigits(2);
         return (signe && v > 0 ? "+" : "") + f.format(v) + " €";
     }
 

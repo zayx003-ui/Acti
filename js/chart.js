@@ -19,7 +19,7 @@ export function createChart(el, { onPick }) {
   return {
     draw({ candles: c, intraday, on, drawings, trades, etages = [], marks = [], key }) {
       theme(); extra.forEach(s => ch.removeSeries(s)); extra = []; if (main) ch.removeSeries(main); while (ch.panes().length > 1) ch.removePane(ch.panes().length - 1); lines = []; prims = [];
-      const up = css('--up'), dn = css('--down'), A = (cur = computeAll(c, intraday)), last = c.at(-1).c, prec = last >= 1000 ? 2 : last >= 10 ? 2 : last >= 1 ? 4 : last >= .01 ? 5 : 8, fmt = { type: 'price', precision: prec, minMove: 10 ** -prec };
+      const up = css('--up'), dn = css('--down'), A = (cur = computeAll(c, intraday)), last = c.at(-1).c, prec = last >= .1 ? 2 : last >= .01 ? 3 : Math.min(10, 2 - Math.floor(Math.log10(last))), fmt = { type: 'price', precision: prec, minMove: 10 ** -prec };
       main = ch.addSeries(LW.CandlestickSeries, { upColor: up, downColor: dn, wickUpColor: up, wickDownColor: dn, borderVisible: false, priceFormat: fmt });
       main.setData(c.map(b => ({ time: T(b.t, intraday), open: b.o, high: b.h, low: b.l, close: b.c })));
       const ser = (a, color, pane = 0, o = {}) => { const s = ch.addSeries(LW.LineSeries, { color: css(color), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: fmt, ...o }, pane); s.setData(a.map((v, i) => (v == null ? { time: T(c[i].t, intraday) } : { time: T(c[i].t, intraday), value: v }))); extra.push(s); return s; };

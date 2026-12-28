@@ -6,7 +6,7 @@ window.GRILLE = (() => {
   const bot = k => { const m = S.marche.find(x => x.paire === k + '-EUR'); return m?.bid ? (m.bid + (m.ask || m.bid)) / 2 : S.grille.cases[k]?.bid || null; }, prixDe = (S, k) => window.DIRECT?.prix(k) || bot(k);
   /* Somme minimum pour ces cryptos : l'argent est partagé à parts égales, donc la plus exigeante décide. */
   const mini = (S, l, r = S.grille.rythme) => l.length * Math.max(0, ...l.map(k => S.grille.rythmes[r]?.mini[k] || 0));
-  const court = x => x.toLocaleString('fr-FR', x < .001 ? { minimumSignificantDigits: 3, maximumSignificantDigits: 3 } : { maximumSignificantDigits: x >= 1000 ? 5 : 4 });
+  const court = x => x >= 1000 ? x.toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : nP(x);
 
   /* La jauge : une ligne, le départ, et où on est. Tout en pourcentage du prix de départ. */
   const pc = (x, d = 1) => (Math.abs(x) < .5 / 10 ** (d + 2) ? '' : x < 0 ? '−' : '+') + N(Math.abs(x) * 100, d) + ' %', sans = x => N(Math.abs(x) * 100, 1) + ' %';
@@ -62,7 +62,7 @@ window.GRILLE = (() => {
       /* Ce que vaut la part de cette crypto, au prix du moment : la crypto tenue, et les euros gardés pour racheter. */
       const fr = 1 - S.taker / 100, dv = c.q && c.bid ? c.q * (prix - c.bid) * fr : 0, val = c.valeur + dv, gain = c.gain == null ? null : c.gain + dv, tenu = (c.q || 0) * prix * fr;
       return `<div class="jg" ${ou}><div class="ligne entre jg-v"><b class="jg-n">${LOGO(k)}${nom(k)}</b><b>${A(val)}</b></div><div class="ligne entre petit"><span class="doux">${N(100 * c.etages.filter(e => e.plein).length / c.etages.length, 0)} % investi</span>${gain == null ? '' : `<span>${G(gain)} (${G(100 * gain / (val - gain), ' %', 1)})</span>`}</div>${fil(k)}
-        <div class="jg-s jg-q"><div><small>${nom(k)} en main</small><b>${A(tenu)}</b><small>${cache ? '•••' : (c.q || 0).toLocaleString('fr-FR', { maximumSignificantDigits: 5, maximumFractionDigits: 8 })} ${k}</small></div><div><small>Gardé pour racheter</small><b>${A(Math.max(0, val - tenu))}</b></div></div>${barre(L(prix), L(o), L(o), `<i class="jg-d" style="left:${L(o).toFixed(1)}%"></i>`, 'Ici : ' + pc(prix / o - 1), pc(bas / o - 1, 0), `<span class="jg-m" style="left:${L(o).toFixed(1)}%">Départ</span>`, pc(haut / o - 1, 0))}
+        <div class="jg-s jg-q"><div><small>${nom(k)} en main</small><b>${A(tenu)}</b><small>${cache ? '•••' : nQ(c.q || 0)} ${k}</small></div><div><small>Gardé pour racheter</small><b>${A(Math.max(0, val - tenu))}</b></div></div>${barre(L(prix), L(o), L(o), `<i class="jg-d" style="left:${L(o).toFixed(1)}%"></i>`, 'Ici : ' + pc(prix / o - 1), pc(bas / o - 1, 0), `<span class="jg-m" style="left:${L(o).toFixed(1)}%">Départ</span>`, pc(haut / o - 1, 0))}
         <div class="jg-s"><div><small>${a ? 'Achète si ça baisse de' : 'Achat'}</small><b>${a ? sans(1 - a / prix) : 'Tout est acheté'}</b></div><div><small>${v ? 'Vend si ça monte de' : 'Vente'}</small><b>${v ? sans(v / prix - 1) : 'Tout est vendu'}</b></div></div>${bientot(prix, a || bas, v || haut, S.agitation?.[k])}</div>`;
     }
     const x = S.grille.votes[k]; if (g !== S.grille || !x?.moyennes) return `<div class="jg" ${ou}>${t(E(c.attend || 'S’ouvre au prochain passage'))}</div>`;

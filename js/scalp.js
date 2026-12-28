@@ -9,7 +9,7 @@ window.SCALP = (() => {
   const X = () => S.scalp, reel = () => e.mode === 'reel', nom = k => X()?.noms?.[k] || (k === PEPE ? 'Pepe' : k), heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const crypto_ = () => { if (!reel()) return PEPE; const x = X(); if (x?.pos) return x.pos.k; if (x?.cherche) return x.cherche; return x?.possibles.includes(e.k) ? e.k : x?.possibles[0]; };
   const minutes = () => (reel() ? X()?.pos?.minutes : e.pos?.m) || e.m[e.mode], cle = () => crypto_() + minutes();
-  const court = x => x.toLocaleString('fr-FR', x < .001 ? { minimumSignificantDigits: 4, maximumSignificantDigits: 4 } : { minimumFractionDigits: x >= 1000 ? 0 : x >= 1 ? 2 : 4, maximumFractionDigits: x >= 1000 ? 0 : x >= 1 ? 2 : 4 });
+  const court = x => x >= 1000 ? x.toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : nP(x);
   const pc = x => (x < -.00005 ? '−' : x > .00005 ? '+' : '') + N(Math.abs(x) * 100, 2) + ' %';
 
   /* Même calcul que scalp.py et que l'indicateur de TradingView : amplitude moyenne de Wilder sur 10 bougies, × 3. */
@@ -103,9 +103,9 @@ window.SCALP = (() => {
   }
   /* D'où vient « disponible » : les euros libres de Revolut X, moins ceux que la grille attend d'utiliser. */
   function dispo() {
-    const x = X(), eur = S.solde?.eur, g = eur - x.libre; if (g < .1) return `Tu as ${A(x.libre)} disponibles sur Revolut X.`;
+    const x = X(), eur = S.solde?.eur, g = eur - x.libre; if (g < .1) return `Tu as ${A(Math.floor(x.libre * 100 + 1e-6) / 100)} disponibles sur Revolut X.`;
     const l = Object.keys(S.grille.cases).filter(k => S.reel.actif && !S.grille.cases[k].niveaux.length).map(k => GRILLE.nom(k));
-    return `Revolut X : ${A(eur)} libres, dont ${A(Math.min(g, eur))} gardés pour ta grille${l.length ? ` (${l.join(' et ')} attend${l.length > 1 ? 'ent' : ''} pour acheter)` : ''}. Il te reste ${A(x.libre)} pour scalper.`;
+    return `Revolut X : ${A(eur)} libres, dont ${A(Math.min(g, eur))} gardés pour ta grille${l.length ? ` (${l.join(' et ')} attend${l.length > 1 ? 'ent' : ''} pour acheter)` : ''}. Il te reste ${A(Math.floor(x.libre * 100 + 1e-6) / 100)} pour scalper.`;
   }
   const somme = () => { const i = document.getElementById('sc-s'), v = parseFloat(String(i ? i.value : e.somme[e.mode]).replace(/\s/g, '').replace(',', '.')); return v > 0 ? Math.round(v * 100) / 100 : 0; };
   const risque = () => { const z = lire(); return z?.sens > 0 ? somme() * ((z.prix - z.ligne) / z.prix + 2 * FRAIS) : null; };

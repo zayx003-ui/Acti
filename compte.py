@@ -28,13 +28,13 @@ def fr(x, d=2, signe=False):
 
 
 def eu(x, signe=False):
-    return "‹" + fr(x, 3 if 0.0005 <= abs(x) < 1 and abs(x * 100 - round(x * 100)) > .02 else 2, signe) + " €›"
+    return "‹" + fr(x, 2, signe) + " €›"
 
 
 def px(x):
-    if 0 < x < .001:  # PEPE et compagnie : quatre chiffres utiles
-        return fr(x, 3 - math.floor(math.log10(x))) + " €"
-    return fr(x, 0 if x >= 1000 else 2 if x >= 1 else 5) + " €"
+    if 0 < x < .1:  # quelques centimes ou moins (PEPE…) : deux décimales donneraient 0,00, on garde les premiers chiffres utiles
+        return fr(x, (1 if x >= .01 else 2) - math.floor(math.log10(x))) + " €"
+    return fr(x, 0 if x >= 1000 else 2) + " €"
 
 
 def pc(x, signe=True):
