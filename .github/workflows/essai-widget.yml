@@ -1,0 +1,11 @@
+name: Essai widget
+on: {push: {branches: [essai-widget]}}
+permissions: {contents: read}
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - run: pip install --quiet cryptography==50.0.1; python -u jours.py
