@@ -148,7 +148,7 @@ window.SCALP = (() => {
   }
   async function allumerAuto() {
     const k = crypto_(), s = somme(); if (!reel() || minutes() !== AUTO || !(s > 0)) return; if (!lireJeton()) return envoyer('scalp_auto_on');
-    if (!await demander(`Allumer l’Auto sur ${nom(k)} ?`, `Le bot achète et vend tout seul avec ton vrai argent : ${A(s)} par trade au maximum, au prochain BUY, puis il recommence tant que tu ne l’éteins pas. Dans mes tests, ce signal gagnait 37 fois sur 100 et perdait un peu après les frais. Au pire, l’Auto peut perdre ces ${A(s)}. Tape ton mot de passe pour confirmer.`, 'Allumer', 1)) return;
+    if (!await demander(`Allumer l’Auto sur ${nom(k)} ?`, `Le bot achète et vend tout seul avec ton vrai argent : ${A(s)} par trade au maximum, au prochain BUY, puis il recommence tant que tu ne l’éteins pas. Dans mon test sur 3 ans, cette règle perdait : 28 trades gagnants sur 100, et environ 6 à 13 % de moins par mois selon la crypto. Au pire, l’Auto peut perdre ces ${A(s)}. Tape ton mot de passe pour confirmer.`, 'Allumer', 1)) return;
     e.somme.reel = s; e.k = k; e.choisie = true; e.notif = true; garder(); envoyer('scalp_auto_on', { k, m: AUTO, somme: s });
     if (window.Acti?.scalp) { try { Acti.reveil(await jeton()); localStorage.setItem('acti.reveil', '1'); } catch { /* la surveillance marche quand même */ } } prevenir(); vue(1);
   }
@@ -172,7 +172,7 @@ window.SCALP = (() => {
       ${r && x.auto !== undefined ? `<h2>Auto</h2><div id="sc-au">${auto()}</div>` : ''}
       ${notif()}
       <h2>${r ? 'Mes scalps' : 'Mes trades virtuels'}</h2>${nb ? `<div class="duo"><div><small>Gagné ou perdu</small><b>${G(tot)}</b></div><div><small>Trades gagnants</small><b>${ga} sur ${nb}</b></div></div><div class="liste">${t.slice(0, 8).map(y => `<div class="ligne entre"><span>${r ? `<b class="jg-n">${LOGO(y.paire.split('-')[0])}${E(nom(y.paire.split('-')[0]))}</b><br>` : ''}<span class="${r ? 'petit doux' : ''}">${E(y.motif)}</span><br><span class="petit doux">${D(y.sortie)}, ${A(y.paye)} misés</span></span><b class="n">${G(y.pnl)}</b></div>`).join('')}</div>${r ? '' : '<button data-sc="zero" style="margin-top:12px">Remettre à zéro</button>'}` : '<p class="doux">Aucun pour l’instant.</p>'}
-      <p class="petit doux" style="margin-top:16px">SuperTrend se trompe souvent quand le prix fait du surplace. Dans mes tests en 15 minutes, il gagnait 37 trades sur 100 et perdait un peu après les frais. ${source() === 'Revolut X' ? 'Graphique : prix de Revolut X, les mêmes que ceux du bot.' : r ? '<b>Ce graphique vient de Kraken. Le bot, lui, suit Revolut X : ils peuvent dire BUY à des moments différents.</b> La nouvelle appli Android montre directement Revolut X.' : 'Graphique : prix de Kraken.'}</p>`;
+      <p class="petit doux" style="margin-top:16px">SuperTrend se trompe souvent quand le prix fait du surplace. Dans mon test en 15 minutes sur 3 ans (hausse seulement, stop et frais compris), il gagnait 28 trades sur 100 et perdait environ 0,26 % par trade. ${source() === 'Revolut X' ? 'Graphique : prix de Revolut X, les mêmes que ceux du bot.' : r ? '<b>Ce graphique vient de Kraken. Le bot, lui, suit Revolut X : ils peuvent dire BUY à des moments différents.</b> La nouvelle appli Android montre directement Revolut X.' : 'Graphique : prix de Kraken.'}</p>`;
   }
   function vivre() {
     const p = i => document.getElementById(i); if (!p('sc-g')) return; const met = (i, h) => { const z = p(i); if (z && z.innerHTML !== h) z.innerHTML = h; };
