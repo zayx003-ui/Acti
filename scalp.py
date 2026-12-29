@@ -1,7 +1,9 @@
-"""Le scalping à la main : SuperTrend dit BUY ou SELL, et c'est toujours la personne qui appuie sur BUY.
+"""Le scalping : SuperTrend dit BUY ou SELL. Par défaut, c'est la personne qui appuie sur BUY.
 
-Le bot n'achète JAMAIS tout seul ici. Un achat ne part que si la personne vient de toucher le bouton, si SuperTrend est en BUY sur les prix
-de Revolut X, et si la Garde ne dit pas non. Un stop est posé tout de suite chez Revolut X, sur la ligne verte ; il monte avec elle, jamais l'inverse.
+Le bot n'achète que dans deux cas : la personne vient de toucher BUY, ou elle a allumé le mode Auto (éteint au départ, elle seule peut l'allumer).
+En Auto, il achète au PROCHAIN passage en BUY, jamais à un BUY déjà là, puis recommence après chaque vente tant que c'est allumé. Il ne mise jamais
+plus que la somme choisie, et ce que l'Auto a perdu n'est pas remis : au pire, l'Auto perd cette somme, pas plus.
+Dans les deux cas, il faut que SuperTrend soit en BUY sur les prix de Revolut X, et que la Garde ne dise pas non. Un stop est posé tout de suite chez Revolut X, sur la ligne verte ; il monte avec elle, jamais l'inverse.
 Une crypto utilisée par la grille n'est pas proposée : chacune garde ses ordres et sa crypto, sans se gêner.
 """
 from decimal import Decimal
@@ -17,6 +19,9 @@ PERIODE, FACTEUR = 10, 3.0   # réglages habituels de SuperTrend
 MIN, HISTOIRE = 1.0, 400     # € minimum ; bougies lues
 FRAICHEUR = 5 * 60_000       # un appui sur BUY ne vaut plus rien après 5 minutes
 GLISSE_VU = .01              # ni si le prix est monté de plus de 1 % depuis l'appui
+AUTO_MINUTES = 15            # le mode Auto ne marche qu'avec ces bougies
+AUTO_FRAIS = 45 * 60_000     # au-delà, un BUY est trop vieux pour l'Auto : il attend le suivant
+RAPPEL, RAPPEL_DE = 90, 8    # Auto allumé : un rappel toutes les 90 minutes, de 8 h à minuit
 
 
 def supertrend(b):
@@ -51,7 +56,7 @@ def lire(b, minutes, now):
     n = len(s) - 1
     while n > PERIODE and s[n - 1][0] == s[-1][0]:
         n -= 1
-    return {"sens": s[-1][0], "ligne": s[-1][1], "depuis": b[n][0] + pas, "prix": b[-1][4]}
+    return {"sens": s[-1][0], "ligne": s[-1][1], "depuis": b[n][0] + pas, "prix": b[-1][4], "prix0": b[n][4]}
 
 
 def reserve(grille):
@@ -69,6 +74,7 @@ def vide(now):
 
 
 class Scalp(Compte):
+    _auto = None  # heure d'allumage de l'Auto qui vient d'acheter
     duree = None  # pas de vente à la montre : le stop et SuperTrend décident
 
     def bilan(self):
@@ -79,7 +85,39 @@ class Scalp(Compte):
         p = self.e["position"] or self.e["intention"]
         return p["paire"].split("-")[0] if p else None
 
-    def acheter(self, ident, k, minutes, somme, now, t, prix_t, i, lu):
+    # --- mode Auto
+    def mise(self):
+        """Ce que l'Auto peut miser : la somme choisie, moins ce qu'il a perdu en tout depuis qu'il est allumé. Jamais plus que la somme choisie."""
+        a = self.e["auto"]
+        return int(100 * min(a["somme"], a["somme"] + a["cum"]) + 1e-6) / 100
+
+    def eteindre(self, raison):
+        """Le bot peut éteindre l'Auto. Il ne l'allume jamais."""
+        a = self.e.get("auto")
+        if a:
+            self.e["auto"] = None
+            self.noter(f"Scalper : Auto éteint. {raison}", "alerte")
+            self.prevenir("⏹️ Auto éteint", f"{raison} Rallume-le dans Scalper si tu veux continuer.", paire=f"{a['k']}-EUR")
+
+    def a_prendre(self, lu, now):
+        """Un BUY que l'Auto peut prendre : arrivé après l'allumage, pas déjà pris, et encore frais."""
+        a = self.e["auto"]
+        return lu["sens"] > 0 and lu["depuis"] > max(a["t"], a["vu"]) and now - lu["depuis"] <= AUTO_FRAIS
+
+    def rappeler(self, now, heure):
+        """`heure` : minutes depuis minuit, à Paris. Un rappel à 8 h, 9 h 30, 11 h… jusqu'à 23 h, seulement si l'Auto est allumé."""
+        a, n = self.e.get("auto"), (heure - 60 * RAPPEL_DE) // RAPPEL
+        if not a or n < 0:
+            return
+        debut = now - (heure - 60 * RAPPEL_DE - n * RAPPEL) * 60_000 - now % 60_000  # l'heure prévue de ce rappel
+        if a.get("rappel", 0) >= debut or a["t"] > debut - 30 * 60_000:
+            return
+        a["rappel"] = now
+        nom, p = CRYPTOS[a["k"]], self.e["position"]
+        self.prevenir(f"🔁 Rappel : l'Auto est allumé sur {nom}", f"{a['n']} trade{'s' if a['n'] > 1 else ''} depuis que tu l'as allumé, {eu(a['cum'], True)}. "
+                      + ("Un trade est en cours." if p else "J'attends le prochain BUY.") + " Pour l'éteindre : ACTI, Scalper.", paire=f"{a['k']}-EUR")
+
+    def acheter(self, ident, k, minutes, somme, now, t, prix_t, i, lu, auto=None):
         e, paire = self.e, f"{k}-EUR"
         non = garde.refus(t, now, prix_t)
         if non:
@@ -92,7 +130,7 @@ class Scalp(Compte):
             raise ValueError("Somme trop petite pour cette crypto")
         e["minutes"] = minutes
         e["intention"] = {"id": _id("scalp", ident), "paire": paire, "strategie": "supertrend", "score": None, "pour": [], "t": now, "ligne": lu["ligne"], "minutes": minutes,
-                          "stop_rel": 0, "objectif_rel": SANS_OBJECTIF * 1e6, "prevu": t["ask"]}
+                          "stop_rel": 0, "objectif_rel": SANS_OBJECTIF * 1e6, "prevu": t["ask"], "auto": auto}
         try:
             self.enregistrer()  # sauvegardé AVANT l'ordre
         except Exception as err:
@@ -110,10 +148,23 @@ class Scalp(Compte):
 
     def _ouvrir(self, a, i):
         n = self.e["intention"]
-        n["stop_rel"] = max(.002, 1 - n["ligne"] / a["prix"])
+        n["stop_rel"], self._auto = max(.002, 1 - n["ligne"] / a["prix"]), n.get("auto")
         super()._ouvrir(a, i)
         if self.e["position"]:
             self.e["position"]["minutes"] = n["minutes"]
+
+    def _proteger(self, p, i):
+        p.setdefault("auto", self._auto)  # avant de poser le stop : s'il est refusé, la vente de secours doit être comptée
+        bon = super()._proteger(p, i)
+        if not bon and p.get("auto"):  # sans stop possible, recommencer tout seul serait dangereux
+            self.eteindre("Le stop n'a pas pu être posé.")
+        return bon
+
+    def _cloturer(self, v):
+        a, p = self.e.get("auto"), self.e["position"]
+        if a and p.get("auto") == a["t"]:  # compté avant, pour être enregistré en même temps que la vente
+            a["cum"], a["n"] = round(a["cum"] + (p["quantite"] * p["dernier"] if v["recu"] is None else v["recu"]) - p["paye"], 6), a["n"] + 1
+        super()._cloturer(v)
 
     def suivre(self, now, prix, infos, lu):
         """À chaque passage : la ligne est montée, le stop monte ; SuperTrend dit SELL, on vend. `lu` peut manquer : le stop, lui, est chez Revolut X."""
@@ -140,8 +191,8 @@ class Scalp(Compte):
         pos = None
         if p:
             pos = {**{x: p[x] for x in ("paye", "entree_prix", "stop", "entree", "quantite", "dernier")}, "k": p["paire"].split("-")[0], "minutes": p.get("minutes", 15), "protege": bool(p.get("protection")),
-                   "vente": bool(p.get("a_vendre")), "gain": p["quantite"] * p["dernier"] * (1 - p["taux"]) - p["paye"]}
-        t = e["trades"]
-        return {"possibles": possibles, "noms": CRYPTOS, "minutes": MINUTES, "min": MIN, "max": garde.PLAFOND, "libre": libre, "pos": pos, "cherche": self.occupe() if not p else None,
+                   "vente": bool(p.get("a_vendre")), "auto": bool(p.get("auto")), "gain": p["quantite"] * p["dernier"] * (1 - p["taux"]) - p["paye"]}
+        t, a = e["trades"], e.get("auto")
+        return {"auto": a and {**{x: a[x] for x in ("k", "somme", "t", "vu", "cum", "n")}, "mise": self.mise()}, "possibles": possibles, "noms": CRYPTOS, "minutes": MINUTES, "min": MIN, "max": garde.PLAFOND, "libre": libre, "pos": pos, "cherche": self.occupe() if not p else None,
                 "gagne": e["gagne"], "nb": len(t), "gagnants": sum(x["pnl"] > 0 for x in t),
                 "trades": [{x: y[x] for x in ("paire", "entree", "sortie", "pnl", "paye", "motif")} for y in t[:-9:-1]]}

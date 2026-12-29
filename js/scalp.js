@@ -1,13 +1,13 @@
 /* Scalper : SuperTrend dit BUY ou SELL, la personne décide. En vrai, BUY envoie une commande chiffrée au bot ; Pepe, lui, est en argent virtuel et reste sur ce téléphone.
    Le graphique lit les prix de Kraken, en euros. L'achat, lui, est revérifié par le bot sur les prix de Revolut X. */
 window.SCALP = (() => {
-  const API = 'https://api.kraken.com/0/public/', PEPE = 'PEPE', FRAIS = .0009, MONTRE = 56, VIEUX = 3;
+  const API = 'https://api.kraken.com/0/public/', PEPE = 'PEPE', AUTO = 15, FRAIS = .0009, MONTRE = 56, VIEUX = 3;
   const e = { mode: 'reel', k: null, m: { reel: 15, pepe: 15 }, somme: { reel: 5, pepe: 100 }, notif: false, pos: null, trades: [], total: 0, nb: 0, gagnants: 0 };
   try { Object.assign(e, JSON.parse(localStorage.getItem('acti.scalp')) || {}); } catch { /* sans mémoire */ }
   const garder = () => { try { localStorage.setItem('acti.scalp', JSON.stringify(e)); } catch { /* sans mémoire */ } };
   const vus = {}; let occupe = false, rates = 0, saut = 0;
   const X = () => S.scalp, reel = () => e.mode === 'reel', nom = k => X()?.noms?.[k] || (k === PEPE ? 'Pepe' : k), heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const crypto_ = () => { if (!reel()) return PEPE; const x = X(); if (x?.pos) return x.pos.k; if (x?.cherche) return x.cherche; return x?.possibles.includes(e.k) ? e.k : x?.possibles[0]; };
+  const crypto_ = () => { if (!reel()) return PEPE; const x = X(); if (x?.pos) return x.pos.k; if (x?.cherche) return x.cherche; return x?.possibles.includes(e.k) ? e.k : x?.auto?.k || x?.possibles[0]; };
   const minutes = () => (reel() ? X()?.pos?.minutes : e.pos?.m) || e.m[e.mode], cle = () => crypto_() + minutes();
   const court = x => x >= 1000 ? x.toLocaleString('fr-FR', { maximumFractionDigits: 0 }) : nP(x);
   const pc = x => (x < -.00005 ? '−' : x > .00005 ? '+' : '') + N(Math.abs(x) * 100, 2) + ' %';
@@ -95,11 +95,13 @@ window.SCALP = (() => {
   }
   setInterval(seconde, 1000);
   function titre() { const z = lire(), p = reel() ? X()?.pos : e.pos, [ok, t] = direct(); return `<b>${LOGO(crypto_())}${E(nom(crypto_()))}, ${minutes()} min</b>${z ? `<b class="${z.sens > 0 ? 'plus' : 'moins'}">${z.sens > 0 ? 'BUY' : 'SELL'}</b>` : ''}${p && z ? `<b>${G(reel() ? p.quantite * z.prix * (1 - S.taker / 100) - p.paye : gainPepe(z.prix))}</b>` : ''}<span>${ok ? '<i class="vif"></i>' : ''}${t.replace(', ', ' ')}</span><span>Prochaine bougie <b>${reste()}</b></span>`; }
+  /* L'Auto s'occupe-t-il de ce BUY ? Seulement s'il est arrivé après l'allumage, et depuis moins de 45 minutes. Mêmes règles que scalp.py. */
+  const enAuto = () => { const a = reel() && X()?.auto; return a && a.k === crypto_() && minutes() === AUTO ? a : null; }, prend = (a, z) => z.sens > 0 && z.depuis > Math.max(a.t, a.vu) && Date.now() - z.depuis < 27e5;
   function etat() {
-    const z = lire(), pos = reel() ? X()?.pos : e.pos; if (!z) return '<p class="sg-e"><b>Un instant…</b></p>';
+    const z = lire(), pos = reel() ? X()?.pos : e.pos, au = enAuto(); if (!z) return '<p class="sg-e"><b>Un instant…</b></p>';
     if (z.sens < 0) return `<p class="sg-e moins"><b>SELL</b></p><p>Ça baisse depuis ${depuis(z.depuis)}. ${pos ? 'La sortie se fait toute seule.' : '<b>Il faut attendre.</b>'}</p>${pos ? '' : `<p class="petit doux">Le bouton s’allume quand une bougie finit au-dessus de ${court(z.ligne)} €.</p>`}`;
     const tard = z.age >= VIEUX;
-    return `<p class="sg-e plus"><b>BUY</b></p><p>${pos ? `Ça monte depuis ${depuis(z.depuis)}. Tu gardes.` : tard ? `Ça monte depuis ${depuis(z.depuis)} : <b>c’est tard.</b> Mieux vaut attendre le prochain BUY.` : '<b>C’est le bon moment</b>, le signal vient d’arriver. À toi de décider.'}</p>${pos ? '' : `<p class="petit doux">Stop sur la ligne verte : ${court(z.ligne)} € (${pc(z.ligne / z.prix - 1)}).</p>`}`;
+    return `<p class="sg-e plus"><b>BUY</b></p><p>${pos ? `Ça monte depuis ${depuis(z.depuis)}. ${pos.auto ? 'L’Auto garde.' : 'Tu gardes.'}` : au ? prend(au, z) ? '<b>L’Auto s’en occupe</b> : le bot vérifie sur Revolut X, puis achète.' : `Ça monte depuis ${depuis(z.depuis)}. <b>L’Auto attend le prochain BUY.</b>` : tard ? `Ça monte depuis ${depuis(z.depuis)} : <b>c’est tard.</b> Mieux vaut attendre le prochain BUY.` : '<b>C’est le bon moment</b>, le signal vient d’arriver. À toi de décider.'}</p>${pos ? '' : `<p class="petit doux">Stop sur la ligne verte : ${court(z.ligne)} € (${pc(z.ligne / z.prix - 1)}).</p>`}`;
   }
   /* D'où vient « disponible » : les euros libres de Revolut X, moins ceux que la grille attend d'utiliser. */
   function dispo() {
@@ -126,9 +128,23 @@ window.SCALP = (() => {
   function notif() {
     const app = window.Acti, ok = !!app?.scalp; return `<h2>Me prévenir quand c’est BUY</h2>${ok ? `<div class="ligne entre"><p class="petit doux" style="flex:1;min-width:0">${e.notif ? `Ce téléphone surveille ${[X()?.possibles.length ? nom(surveillee()) : '', 'Pepe'].filter(Boolean).join(' et ')}, même écran éteint.` : 'Une notification arrive dès que la bougie se termine en BUY.'}</p><button data-sc="notif" class="${e.notif ? '' : 'fort'}">${e.notif ? 'Arrêter' : 'Activer'}</button></div>${e.notif ? '<button data-sc="essai" style="margin-top:10px">Essayer</button>' : ''}` : `<p class="petit doux">${app ? 'Mets l’appli à jour : elle ne sait pas encore le faire.' : 'Seulement dans l’appli installée sur ton téléphone.'}</p>`}`;
   }
+  /* Mode Auto : la personne l'allume, le bot attend le prochain BUY, et recommence après chaque vente. */
+  function auto() {
+    const x = X(), a = x?.auto, k = crypto_(), s = somme(); if (!reel() || a === undefined || !k) return '';
+    if (a) return `<div class="carte plein"><div class="ligne entre"><b class="jg-n">${LOGO(a.k)}Allumé sur ${E(nom(a.k))}</b><b>${G(a.cum)}</b></div><p class="petit doux" style="margin-top:8px">${x.pos?.auto ? 'Un trade est en cours. Après la vente, il attend le BUY suivant.' : 'Il attend le prochain BUY en 15 min.'} ${A(a.mise)} par trade au maximum. ${a.n ? `${a.n} trade${a.n > 1 ? 's' : ''} depuis le ${D(a.t)}.` : `Allumé le ${D(a.t)}.`} Rappel toutes les 1 h 30, de 8 h à minuit.</p>${window.Acti?.scalp && !e.notif ? '<p class="petit moins">Active « Me prévenir quand c’est BUY » juste en dessous. Sans ça, le bot peut acheter jusqu’à 30 minutes après le signal.</p>' : ''}<button data-sc="auto-off" class="large rouge" style="margin-top:12px" ${attente ? 'disabled' : ''}>Éteindre l’Auto</button></div>`;
+    const quinze = minutes() === AUTO, ok = quinze && !attente && s >= x.min && s <= x.max && (x.pos || x.libre != null && s <= x.libre);
+    return `<p class="petit">Le bot achète tout seul au <b>prochain</b> BUY de ${E(nom(k))}, vend au SELL ou au stop, puis recommence tant que tu ne l’éteins pas. Un BUY déjà là ne compte pas.</p><button data-sc="auto-on" class="large" style="margin-top:12px" ${ok ? '' : 'disabled'}>${quinze ? `Allumer l’Auto avec ${A(s)}` : 'Seulement en 15 min'}</button>`;
+  }
+  async function allumerAuto() {
+    const k = crypto_(), s = somme(); if (!reel() || minutes() !== AUTO || !(s > 0)) return; if (!lireJeton()) return envoyer('scalp_auto_on');
+    if (!await demander(`Allumer l’Auto sur ${nom(k)} ?`, `Le bot achète et vend tout seul avec ton vrai argent : ${A(s)} par trade au maximum, au prochain BUY, puis il recommence tant que tu ne l’éteins pas. Dans mes tests, ce signal gagnait 37 fois sur 100 et perdait un peu après les frais. Au pire, l’Auto peut perdre ces ${A(s)}. Tape ton mot de passe pour confirmer.`, 'Allumer', 1)) return;
+    e.somme.reel = s; e.k = k; e.choisie = true; e.notif = true; garder(); envoyer('scalp_auto_on', { k, m: AUTO, somme: s });
+    if (window.Acti?.scalp) { try { Acti.reveil(await jeton()); localStorage.setItem('acti.reveil', '1'); } catch { /* la surveillance marche quand même */ } } prevenir(); vue(1);
+  }
+
   const surveillee = () => X()?.pos?.k || (X()?.possibles.includes(e.k) ? e.k : X()?.possibles[0]);
   /* Ce que le téléphone doit surveiller. Aucun montant. */
-  function prevenir() { try { const k = surveillee(); if (k) window.Acti?.choix?.(JSON.stringify({ k, n: nom(k), m: X()?.pos?.minutes || e.m.reel })); } catch { /* appli plus ancienne */ } try { window.Acti?.scalp?.(e.notif ? JSON.stringify([...(surveillee() ? [{ k: surveillee(), n: nom(surveillee()), m: X()?.pos?.minutes || e.m.reel, v: false, tient: false }] : []), { k: PEPE, n: 'Pepe', m: e.pos?.m || e.m.pepe, v: true, tient: !!e.pos }]) : ''); } catch { /* appli plus ancienne */ } }
+  function prevenir() { try { const k = surveillee(); if (k) window.Acti?.choix?.(JSON.stringify({ k, n: nom(k), m: X()?.pos?.minutes || e.m.reel })); } catch { /* appli plus ancienne */ } const au = X()?.auto; try { window.Acti?.scalp?.(e.notif ? JSON.stringify([...(surveillee() ? [{ k: surveillee(), n: nom(surveillee()), m: X()?.pos?.minutes || e.m.reel, v: false, tient: false }] : []), ...(au && (au.k !== surveillee() || (X()?.pos?.minutes || e.m.reel) !== AUTO) ? [{ k: au.k, n: nom(au.k), m: AUTO, v: false, tient: false }] : []), { k: PEPE, n: 'Pepe', m: e.pos?.m || e.m.pepe, v: true, tient: !!e.pos }]) : ''); } catch { /* appli plus ancienne */ } }
 
   /* Celles de la grille restent visibles, en gris : elles reviennent quand la grille ne les utilise plus. */
   function prises(x) { const l = Object.keys(x.noms).filter(c => S.grille.cases[c] || S.reglages.grille.includes(c)).map(nom); return l.length ? `En gris : ${l.join(' et ')}, déjà ${l.length > 1 ? 'utilisés' : 'utilisé'} par ta grille.` : ''; }
@@ -142,24 +158,30 @@ window.SCALP = (() => {
       <div class="sc-z"><div id="sc-g">${graphe()}</div><div id="sc-pp" class="ppt" role="img" hidden></div></div><div id="sc-e" aria-live="polite">${etat()}</div></div>
       ${pos ? `<h2>Ton trade</h2><div id="sc-p">${position()}</div>` : r && x.cherche ? '<div class="dit"><h3>Achat en cours de vérification</h3><p class="petit doux">Le bot regarde chez Revolut X si l’ordre est passé.</p></div>' : `<h2>Combien ?</h2><div class="somme"><input id="sc-s" inputmode="decimal" aria-label="Somme en euros" value="${String(e.somme[e.mode]).replace('.', ',')}"><b style="font-size:26px">€</b></div><p class="petit" id="sc-a" style="margin:8px 0 14px">${aide()}</p>${r ? `<button data-a="passage" class="sc-r" ${attente ? 'disabled' : ''}>${attente ? 'Le bot travaille…' : `Relire mon solde (lu à ${heure(S.solde?.t || S.now)})`}</button>` : ''}
       <button data-sc="buy" id="sc-b" class="fort large sc-buy" ${bt[1] ? '' : 'disabled'}>${bt[0]}</button>${r ? '<p class="petit doux" style="margin-top:8px">C’est ton vrai argent. L’ordre part en une à deux minutes, au prix de ce moment-là.</p>' : ''}`}
+      ${r && x.auto !== undefined ? `<h2>Auto</h2><div id="sc-au">${auto()}</div>` : ''}
       ${notif()}
       <h2>${r ? 'Mes scalps' : 'Mes trades virtuels'}</h2>${nb ? `<div class="duo"><div><small>Gagné ou perdu</small><b>${G(tot)}</b></div><div><small>Trades gagnants</small><b>${ga} sur ${nb}</b></div></div><div class="liste">${t.slice(0, 8).map(y => `<div class="ligne entre"><span>${r ? `<b class="jg-n">${LOGO(y.paire.split('-')[0])}${E(nom(y.paire.split('-')[0]))}</b><br>` : ''}<span class="${r ? 'petit doux' : ''}">${E(y.motif)}</span><br><span class="petit doux">${D(y.sortie)}, ${A(y.paye)} misés</span></span><b class="n">${G(y.pnl)}</b></div>`).join('')}</div>${r ? '' : '<button data-sc="zero" style="margin-top:12px">Remettre à zéro</button>'}` : '<p class="doux">Aucun pour l’instant.</p>'}
       <p class="petit doux" style="margin-top:16px">SuperTrend se trompe souvent quand le prix fait du surplace. Dans mes tests en 15 minutes, il gagnait 37 trades sur 100 et perdait un peu après les frais. Graphique : prix de Kraken.</p>`;
   }
   function vivre() {
     const p = i => document.getElementById(i); if (!p('sc-g')) return; const met = (i, h) => { const z = p(i); if (z && z.innerHTML !== h) z.innerHTML = h; };
-    met('sc-g', graphe()); montrer(); met('sc-e', etat()); if (p('sc-p') && !p('sc-p').querySelector(':active')) met('sc-p', position()); met('sc-a', aide()); const b = p('sc-b'); if (b) { const [t, ok] = bouton(); b.disabled = !ok; b.textContent = t; }
+    met('sc-g', graphe()); montrer(); met('sc-e', etat()); if (p('sc-p') && !p('sc-p').querySelector(':active')) met('sc-p', position()); met('sc-a', aide()); if (p('sc-au') && !p('sc-au').querySelector(':active')) met('sc-au', auto()); const b = p('sc-b'); if (b) { const [t, ok] = bouton(); b.disabled = !ok; b.textContent = t; }
   }
   async function battre() {
     if (typeof S !== 'object' || !S?.scalp || document.hidden || window.PAGE?.ecran() !== 'Scalper' || occupe) return; if (saut > 0) { saut--; vivre(); return; }
     const d = vus[cle()]; if (d && Date.now() - d.t < 6e3) return vivre(); occupe = true;
-    try { await prendre(); rates = 0; if (!reel()) suivrePepe(); } catch { saut = Math.min(6, ++rates); } finally { occupe = false; } vivre(); sortir();
+    try { await prendre(); rates = 0; if (!reel()) suivrePepe(); } catch { saut = Math.min(6, ++rates); } finally { occupe = false; } vivre(); sortir(); entrer();
   }
   /* Un vrai scalp est ouvert et c'est passé en SELL, ou le stop est touché : on réveille le bot tout de suite, sans attendre son prochain passage. */
   let dit = '';
   function sortir() {
     const p = reel() && X()?.pos, z = p && lire(); if (!z || p.vente || !(z.sens < 0 || z.prix <= p.stop) || !lireJeton() || window.PAGE.occupe()) return;
     const c = `${p.entree}:${Math.floor(Date.now() / 3e5)}`; if (dit === c) return; dit = c; avis('C’est passé en SELL. Le bot vend, une à deux minutes…', 1); envoyer('passage');
+  }
+  /* Auto allumé et ça vient de passer en BUY : pareil, on réveille le bot tout de suite. */
+  function entrer() {
+    const a = enAuto(), z = a && !X().pos && !X().cherche && lire(); if (!z || !prend(a, z) || !lireJeton() || window.PAGE.occupe()) return;
+    const c = `auto:${z.depuis}:${Math.floor((Date.now() - z.depuis) / 3e5)}`; if (dit === c) return; dit = c; avis('BUY ! L’Auto s’en occupe, une à deux minutes…', 1); envoyer('passage');
   }
   setInterval(battre, 7e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) battre(); });
   addEventListener('load', () => setTimeout(prevenir, 15e3));
@@ -176,12 +198,14 @@ window.SCALP = (() => {
     if (d.sm) e.mode = d.sm; else if (d.sk) { e.k = d.sk; prevenir(); } else if (d.sd) { e.m[e.mode] = +d.sd; prevenir(); } else if (!d.sc) return;
     if (!d.sc) { garder(); vue(1); return; }
     if (d.sc === 'buy') return acheter();
+    if (d.sc === 'auto-on') return allumerAuto();
+    if (d.sc === 'auto-off') { if (await demander('Éteindre l’Auto ?', X()?.pos ? 'Le bot n’achètera plus tout seul. Ton trade en cours reste suivi : il se vend au SELL ou au stop.' : 'Le bot n’achètera plus tout seul.', 'Éteindre')) envoyer('scalp_auto_off'); return; }
     if (d.sc === 'vendre') { if (!reel()) { const z = lire(); if (z) vendrePepe(z.prix, Date.now(), 'Vendu par toi'); return; } if (await demander('Vendre maintenant ?', 'Je retire le stop et je vends tout au prix du moment, en une à deux minutes. Pour aller plus vite, fais-le dans l’appli Revolut X.', 'Vendre')) envoyer('scalp_sell'); return; }
     if (d.sc === 'zero') { if (await demander('Remettre à zéro ?', 'J’efface tes trades virtuels. Ton vrai argent n’est pas concerné.', 'Effacer')) { Object.assign(e, { trades: [], total: 0, nb: 0, gagnants: 0 }); garder(); vue(1); } return; }
     if (d.sc === 'essai') { try { Acti.scalpEssai(); } catch { avis('Mets l’appli à jour.'); } return; }
     if (d.sc === 'notif') { e.notif = !e.notif; garder(); if (e.notif && lireJeton()) try { Acti.reveil(await jeton()); localStorage.setItem('acti.reveil', '1'); } catch { /* la surveillance marche quand même */ } prevenir(); avis(e.notif ? 'Je te préviens dès que c’est BUY.' : 'Surveillance arrêtée.'); vue(1); }
   });
   document.addEventListener('input', v => { if (v.target.id === 'sc-s') { const s = somme(); if (s) { e.somme[e.mode] = s; if (reel()) e.choisie = true; garder(); } vivre(); } });
-  const faits = S => { const x = S.scalp; return !x ? '' : ` SCALPING (la personne appuie elle-même sur BUY, vrais euros) : ${x.pos ? `${nom(x.pos.k)} en cours, payé ${A(x.pos.paye)}, stop à ${court(x.pos.stop)} euros` : 'rien en cours'}. ${x.nb} terminés, ${x.gagnants} gagnants, total ${A(x.gagne)}. À PART, Pepe en argent virtuel.`; };
+  const faits = S => { const x = S.scalp; return !x ? '' : ` SCALPING (vrais euros ; ${x.auto ? `mode Auto ALLUMÉ sur ${nom(x.auto.k)}, ${A(x.auto.mise)} par trade au maximum, ${x.auto.n} trades depuis, ${A(x.auto.cum)}` : 'mode Auto éteint, la personne appuie elle-même sur BUY'}) : ${x.pos ? `${nom(x.pos.k)} en cours, payé ${A(x.pos.paye)}, stop à ${court(x.pos.stop)} euros` : 'rien en cours'}. ${x.nb} terminés, ${x.gagnants} gagnants, total ${A(x.gagne)}. À PART, Pepe en argent virtuel.`; };
   return { combien: () => vus[cle()]?.b.length || 0, titre, graphe, montrer, page, faits, supertrend, etat: () => e, prevenir };
 })();

@@ -371,6 +371,8 @@ class Commandes(Base):
 
     def test_passage_complet_chiffre(self):
         self.x.soldes["EUR"][0] = D("10")
+        self.x.b["SOL-EUR"] = marche(3100, 3, 60.)
+        self.x.force["SOL-EUR"] = 60.0
         with tempfile.TemporaryDirectory() as d:
             e, s = Path(d) / "acti.enc", Path(d) / "site"
             aller = lambda **k: robot.principal(e, s, client=RevolutX(self.url, pause=0), prive=self.prive, mdp=k.pop("mdp", MDP),
@@ -391,7 +393,17 @@ class Commandes(Base):
             avant = e.read_bytes()
             self.assertIsNone(aller(mdp="mauvais mot de passe !"))
             self.assertEqual(e.read_bytes(), avant)
-            self.assertFalse(aller(action="urgence").grille.e["actif"])
+            ouvre = lambda: json.loads(robot.AESGCM(base64.b64decode(r.e["notif"]["cle"])).decrypt((w := base64.b64decode(json.loads((s / "notif.json").read_text())["w"]))[:12], w[12:], None))
+            self.assertIsNone(ouvre()["auto"])
+            cmd = robot.b64(coffre.fermer(json.dumps({"id": "3", "t": self.x.now, "type": "scalp_auto_on", "k": "SOL", "m": 15, "somme": 2}).encode(), b"acti-commande"))
+            z = aller(commande=cmd)
+            self.assertTrue(z.e["commandes"][-1]["ok"], z.e["commandes"][-1])
+            self.assertEqual(ouvre()["auto"], {"k": "SOL", "n": "Solana", "m": 15})
+            self.x.now += 20 * 60_000
+            z = aller()  # relu depuis l'état chiffré : toujours allumé, et rien d'acheté sans nouveau BUY
+            self.assertEqual((z.scalp.e["auto"]["n"], z.scalp.occupe(), z.vue()["scalp"]["auto"]["mise"]), (0, None, 2))
+            z = aller(action="urgence")
+            self.assertEqual((z.grille.e["actif"], z.scalp.e["auto"], ouvre()["auto"]), (False, None, None))
             n = json.loads((s / "notif.json").read_text())
             x = base64.b64decode(n["d"])
             cle = base64.b64decode(r.e["notif"]["cle"])

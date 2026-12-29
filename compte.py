@@ -186,8 +186,9 @@ class RevolutXReel:
                 continue
             o = self.p.ordre(r["id"])
             cause = (o.get("triggered_by") or {}).get("reason")
-            if o.get("client_order_id") not in pos["ventes"] + pos["protections"] and cause not in ("take_profit", "stop_loss"):
-                continue
+            if o.get("client_order_id") not in pos["ventes"] + pos["protections"]:
+                if cause not in ("take_profit", "stop_loss") or 0 < int(o.get("created_date") or 0) < pos["entree"]:
+                    continue  # pas une vente du bot, ou le stop d'un trade d'avant sur la même crypto
             n, brut, f, dev = self._montants(o)
             if brut <= 0:
                 continue

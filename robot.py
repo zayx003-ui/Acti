@@ -47,7 +47,7 @@ UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "AL
                         "SPX", "ETC", "TRUMP", "MAGIC"]  # les 4 dernières le 27/12/2026 : sur 23 restantes, les seules avec un écart et des échanges corrects
 TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
-APK = 10  # version de l'appli Android attendue par la page (voir Principale.VERSION)
+APK = 12  # version de l'appli Android attendue par la page (voir Principale.VERSION)
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
@@ -203,6 +203,8 @@ class Robot:
         g, avant = self.grille, self.e["reglages"]
         if self.scalp.occupe() in r["grille"]:
             raise ValueError(f"Tu scalpes {scalp.CRYPTOS[self.scalp.occupe()]} en ce moment. Vends d'abord, puis ajoute-la à la grille")
+        if self._auto_k() in r["grille"]:
+            raise ValueError(f"L'Auto du Scalper utilise {scalp.CRYPTOS[self._auto_k()]}. Éteins-le d'abord, puis ajoute-la à la grille")
         if any(r[k] != avant[k] for k in ("somme", "grille", "rythme")):
             if g.e["actif"] or g.occupee():
                 raise ValueError("Arrête d'abord la grille pour changer sa somme, ses cryptos ou son rythme")
@@ -241,6 +243,8 @@ class Robot:
             raise ValueError("L'ancienne règle tient encore de la crypto. Vends-la d'abord, depuis l'accueil")
         if self.scalp.occupe() in g.e["cases"]:
             raise ValueError("Tu scalpes une crypto de la grille. Vends d'abord")
+        if self._auto_k() in g.e["cases"]:
+            raise ValueError("L'Auto du Scalper utilise une crypto de la grille. Éteins-le d'abord")
         if not self.prive:
             raise ValueError("La clé Revolut X n'est pas encore configurée")
         if not self.infos:
@@ -291,7 +295,7 @@ class Robot:
         return scalp.lire(self.client.bougies(f"{k}-EUR", now - scalp.HISTOIRE * minutes * 60_000, now, minutes), minutes, now)
 
     def _c_scalp_buy(self, c):
-        """Seule façon d'acheter en scalping : la personne vient d'appuyer sur BUY, et de confirmer."""
+        """La personne vient d'appuyer sur BUY, et de confirmer."""
         k, m, somme, vu, sc = c["k"], c["m"], c["somme"], c["vu"], self.scalp
         nombre = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
         if k not in scalp.CRYPTOS or not nombre(m) or m not in scalp.MINUTES:
@@ -322,6 +326,8 @@ class Robot:
         if libre < somme:
             raise ValueError(f"Pas possible : {fr(max(0, libre))} € disponibles en dehors de la grille. Ajoute de l'argent sur Revolut X ou choisis moins")
         self.lire_prix()
+        if sc.e.get("auto"):  # l'Auto ne reprendra pas ce même BUY après la vente
+            sc.e["auto"]["vu"] = max(sc.e["auto"]["vu"], lu["depuis"])
         sc.acheter(c["id"], k, int(m), float(somme), self.now(), self.prix[f"{k}-EUR"], self.prix_t, self.infos[f"{k}-EUR"], lu)
         if not sc.e["position"]:
             raise ValueError("Le stop n'a pas pu être posé : j'ai revendu par sécurité")
@@ -333,6 +339,82 @@ class Robot:
             raise ValueError("Aucun scalp en cours")
         p["a_vendre"] = "Vendu par toi"
         return "Vente demandée"
+
+    # ---- scalping, mode Auto : la personne l'allume, le bot attend le PROCHAIN BUY, et recommence après chaque vente
+    def _auto_k(self):
+        return (self.scalp.e.get("auto") or {}).get("k")
+
+    def _c_scalp_auto_on(self, c):
+        """Seule façon d'allumer l'Auto. La page demande le mot de passe juste avant."""
+        k, somme, sc = c["k"], c["somme"], self.scalp
+        if k not in scalp.CRYPTOS or c["m"] != scalp.AUTO_MINUTES or isinstance(c["m"], bool):
+            raise ValueError(f"L'Auto marche seulement avec les bougies de {scalp.AUTO_MINUTES} minutes")
+        if isinstance(somme, bool) or not isinstance(somme, (int, float)) or not scalp.MIN <= somme <= PLAFOND:
+            raise ValueError(f"Somme : entre {scalp.MIN:g} et {PLAFOND:g} €")
+        if self.now() - c["t"] > scalp.FRAICHEUR:
+            raise ValueError("Trop tard : plus de 5 minutes depuis ton appui. L'Auto n'est pas allumé")
+        if sc.e.get("auto"):
+            raise ValueError("L'Auto est déjà allumé. Éteins-le d'abord pour changer")
+        if not self.prive:
+            raise ValueError("La clé Revolut X n'est pas encore configurée")
+        if not self.infos:
+            self.lire_marche()
+        if k not in self.scalpables():
+            raise ValueError(f"{scalp.CRYPTOS[k]} est utilisé par la grille : choisis une autre crypto")
+        if sc.occupe() not in (None, k):
+            raise ValueError(f"Tu scalpes {scalp.CRYPTOS[sc.occupe()]} en ce moment. Vends d'abord, ou mets l'Auto sur elle")
+        if not sc.occupe():
+            libre = self.lire_solde() - scalp.reserve(self.grille)
+            if libre < somme:
+                raise ValueError(f"Pas possible : {fr(max(0, libre))} € disponibles en dehors de la grille. Ajoute de l'argent sur Revolut X ou choisis moins")
+        sc.e["auto"] = {"k": k, "somme": round(float(somme), 2), "t": self.now(), "vu": 0, "cum": 0.0, "n": 0, "essai": 0, "rappel": 0}
+        self.noter(f"Scalper : Auto allumé par toi sur {scalp.CRYPTOS[k]}, {fr(somme)} € par trade au maximum", "trade")
+        self.prevenir(f"🔁 Auto allumé sur {scalp.CRYPTOS[k]}", f"J'attends le prochain BUY, avec {eu(somme)} au maximum. Il continue tant que tu ne l'éteins pas.", paire=f"{k}-EUR")
+        return f"Auto allumé sur {scalp.CRYPTOS[k]}. J'attends le prochain BUY"
+
+    def _c_scalp_auto_off(self, c):
+        if not self.scalp.e.get("auto"):
+            return "L'Auto est déjà éteint"
+        self.scalp.e["auto"] = None
+        self.noter("Scalper : Auto éteint par toi", "trade")
+        return "Auto éteint. Ton trade en cours est toujours suivi : je vends au SELL ou au stop" if self.scalp.occupe() else "Auto éteint. Plus rien ne s'achète tout seul"
+
+    def faire_auto(self):
+        """Achète au passage en BUY arrivé APRÈS l'allumage. Un même BUY n'est jamais pris deux fois."""
+        sc = self.scalp
+        a = sc.e.get("auto")
+        if not a or sc.occupe() or not self.prive:
+            return
+        k = a["k"]
+        paire, nom = f"{k}-EUR", scalp.CRYPTOS[k]
+        if k in self.grille.e["cases"] or k in self.e["reglages"]["grille"]:
+            return sc.eteindre(f"{nom} est maintenant utilisé par ta grille.")
+        if sc.mise() < scalp.MIN:
+            return sc.eteindre(f"L'Auto a perdu presque toute la somme que tu lui avais donnée : il reste {eu(max(0, sc.mise()))}.")
+        try:
+            if paire not in self.infos or paire not in self.prix or any(x["paire"] == paire for x in self._restes()):
+                return
+            lu = self._supertrend(k, scalp.AUTO_MINUTES)
+            if not lu or not sc.a_prendre(lu, self.now()):
+                return
+            self.lire_prix()
+            t = self.prix[paire]
+            if t["ask"] > lu["prix0"] * (1 + scalp.GLISSE_VU):
+                raise ValueError("Auto : le prix est déjà monté de plus de 1 % depuis le BUY. J'attends")
+            libre, mise = self.lire_solde() - scalp.reserve(self.grille), sc.mise()
+            if libre < scalp.MIN or libre < .5 * mise:
+                a["vu"] = lu["depuis"]
+                self.noter(f"Scalper : BUY {nom} laissé passer, pas assez d'euros libres", "alerte")
+                self.prevenir(f"⚠️ Auto : BUY {nom} laissé passer", f"Il n'y a que {eu(max(0, libre))} libres sur Revolut X, en dehors de ta grille. J'attends le prochain.", paire=paire)
+                return
+            avant, a["vu"], a["essai"] = a["vu"], lu["depuis"], a["essai"] + 1
+            try:
+                sc.acheter(f"auto:{k}:{lu['depuis']}:{a['essai']}", k, scalp.AUTO_MINUTES, min(mise, int(100 * libre) / 100), self.now(), t, self.prix_t, self.infos[paire], lu, a["t"])
+            except ValueError:  # aucun ordre n'est passé : le même BUY peut être retenté tant qu'il est frais
+                a["vu"] = avant
+                raise
+        except Exception as err:
+            self.panne("Scalper, Auto", err)
 
     def faire_scalp(self):
         """Suit le scalp en cours. N'achète jamais."""
@@ -468,6 +550,7 @@ class Robot:
     def urgence(self):
         self._c_grille_off(None)
         self._c_reste_vendre(None)
+        self.scalp.e["auto"] = None
         if self.scalp.e["position"]:
             self._c_scalp_sell(None)
 
@@ -653,6 +736,9 @@ class Robot:
         self._surveiller_poches()
         self.faire_grille()
         self.faire_scalp()
+        self.faire_auto()
+        h = datetime.fromtimestamp(self.now() / 1000, ZoneInfo("Europe/Paris"))
+        self.scalp.rappeler(self.now(), 60 * h.hour + h.minute)
         if not presse:
             t = time.monotonic()
             self.analyser()
@@ -1032,6 +1118,8 @@ def principal(etat, site, commande="", action="", client=None, prive=None, mdp=N
              "pos": " ".join(dict.fromkeys(tient)) or None, "silence": bool(r.e.get("silence")), "guet": [{**x, "s": r.agitation.get(x["k"])} for x in g.guet()]}
     if len(petit["guet"]) == sum(c["etat"] != "repos" for c in g.e["cases"].values()):  # sinon une crypto change d'état : pas de pourcentage plutôt qu'un faux
         petit.update(somme=g.e["somme"], reste=sum(c["cash"] for c in g.e["cases"].values() if c["etat"] == "repos"), frais=g.taker)
+    a = r.scalp.e.get("auto")
+    petit["auto"] = {"k": a["k"], "n": scalp.CRYPTOS[a["k"]], "m": scalp.AUTO_MINUTES} if a else None  # le téléphone réveille le bot dès le BUY
     if r.scalp.e["position"]:  # le téléphone surveille aussi ce stop
         petit["scalp"] = {"k": r.scalp.occupe(), "n": scalp.CRYPTOS[r.scalp.occupe()], "stop": r.scalp.e["position"]["stop"], "m": r.scalp.e["position"].get("minutes", 15)}
     try:  # un widget en moins ne doit jamais gêner le bot

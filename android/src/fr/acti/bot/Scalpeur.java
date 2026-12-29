@@ -22,12 +22,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Prévient dès que SuperTrend passe en BUY. Il ne lit que des prix publics (Kraken) : il ne peut ni acheter, ni vendre. */
+/** Prévient dès que SuperTrend passe en BUY, et réveille le bot si la personne a allumé l'Auto. Il ne lit que des prix publics (Kraken) : il ne peut ni acheter, ni vendre. */
 class Scalpeur {
     private final Context c;
     private final SharedPreferences pref;
     private final Map<String, Long> lu = new HashMap<>();  // dernière bougie finie déjà regardée
-    private long stopVu;
+    private long stopVu, rappel;  // rappel : deuxième réveil du bot, au cas où GitHub oublie le premier
 
     Scalpeur(Context c) {
         this.c = c;
@@ -75,7 +75,7 @@ class Scalpeur {
     /** Un tour. Rend le temps à attendre avant le suivant : quelques secondes après la fin de la prochaine bougie. */
     long tour() throws Exception {
         JSONArray l = new JSONArray(pref.getString("scalp", "[]"));
-        JSONObject w = new JSONObject(pref.getString("widget", "{}")), tenu = w.optJSONObject("scalp");
+        JSONObject w = new JSONObject(pref.getString("widget", "{}")), tenu = w.optJSONObject("scalp"), auto = w.optJSONObject("auto");
         long pause = 60_000;
         for (int i = 0; i < l.length(); i++) {
             JSONObject x = l.getJSONObject(i);
@@ -88,7 +88,7 @@ class Scalpeur {
                 Trend t = Trend.lire(bougies(k, m), m, now);
                 if (t.sens != 0) {
                     lu.put(k + m, finie);
-                    juger(x, k, m, virtuel, t, now, w.optBoolean("silence"), !virtuel && tenu != null && k.equals(tenu.optString("k")) || x.optBoolean("tient"));
+                    juger(x, k, m, virtuel, t, now, w.optBoolean("silence"), !virtuel && tenu != null && k.equals(tenu.optString("k")) || x.optBoolean("tient"), !virtuel && auto != null && m == auto.optInt("m") && k.equals(auto.optString("k")));
                 }
             }
             pause = Math.min(pause, lu.getOrDefault(k + m, 0L) < finie ? 5_000 : finie + pas - now + 3_500);
@@ -103,10 +103,17 @@ class Scalpeur {
             }
             pause = Math.min(pause, 30_000);
         }
+        if (rappel > 0) {
+            long reste = rappel - System.currentTimeMillis();
+            if (reste <= 0) {
+                rappel = 0;
+                new Nouvelles(c).lancer();
+            } else pause = Math.min(pause, reste);
+        }
         return Math.max(2_000, pause);
     }
 
-    private void juger(JSONObject x, String k, int m, boolean virtuel, Trend t, long now, boolean silence, boolean tient) throws Exception {
+    private void juger(JSONObject x, String k, int m, boolean virtuel, Trend t, long now, boolean silence, boolean tient, boolean auto) throws Exception {
         String cle = "scalp_vu_" + k + m;
         long vu = pref.getLong(cle, 0);
         if (t.depuis == vu) return;
@@ -114,15 +121,18 @@ class Scalpeur {
         if (now - t.depuis > Math.min(2L * m, 20) * 60_000L) return;  // trop vieux pour déranger la personne
         boolean nuit = Guet.silence(silence, Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
         String nom = x.getString("n") + (virtuel ? " virtuel" : "");
-        if (t.sens > 0) buy(k, nom, m, t, nuit);
+        if (t.sens > 0) buy(k, nom, m, t, nuit, auto && !tient);
         else if (tient) dire(k, 7200 + k.hashCode() % 90, "\uD83D\uDD34 SELL " + nom + ", " + m + " min", "SuperTrend est passé en SELL." + (virtuel ? "" : " Le bot vend, une à trois minutes."), nuit);
-        if (t.sens < 0 && tient && !virtuel) new Nouvelles(c).lancer();
+        if (!virtuel && (t.sens < 0 ? tient : auto && !tient)) {
+            new Nouvelles(c).lancer();
+            rappel = System.currentTimeMillis() + 150_000;
+        }
     }
 
-    private void buy(String k, String nom, int m, Trend t, boolean nuit) {
+    private void buy(String k, String nom, int m, Trend t, boolean nuit, boolean auto) {
         NumberFormat f = NumberFormat.getInstance(Locale.FRANCE);
         f.setMaximumFractionDigits(1);
-        dire(k, 7200 + k.hashCode() % 90, "\uD83D\uDFE2 BUY " + nom + ", " + m + " min", "SuperTrend vient de passer en BUY à " + prix(t.prix) + ". Stop vers " + prix(t.ligne) + " (−" + f.format(100 * (1 - t.ligne / t.prix)) + " %). C'est toi qui décides.", nuit);
+        dire(k, 7200 + k.hashCode() % 90, "\uD83D\uDFE2 BUY " + nom + ", " + m + " min", "SuperTrend vient de passer en BUY à " + prix(t.prix) + ". Stop vers " + prix(t.ligne) + " (−" + f.format(100 * (1 - t.ligne / t.prix)) + " %). " + (auto ? "L'Auto est allumé : le bot vérifie sur Revolut X, puis achète, une à trois minutes." : "C'est toi qui décides."), nuit);
     }
 
     /** Le bouton « Essayer » de la page. */
@@ -130,7 +140,7 @@ class Scalpeur {
         Trend t = new Trend();
         t.prix = 100;
         t.ligne = 98;
-        buy("SOL", "Solana (essai, faux signal)", 15, t, false);
+        buy("SOL", "Solana (essai, faux signal)", 15, t, false, false);
     }
 
     static String prix(double x) {
