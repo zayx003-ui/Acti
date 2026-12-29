@@ -47,7 +47,7 @@ UNIVERS = CLASSIQUES + ["SUI", "HYPE", "NEAR", "PEPE", "AAVE", "ENA", "ICP", "AL
                         "SPX", "ETC", "TRUMP", "MAGIC"]  # les 4 dernières le 27/12/2026 : sur 23 restantes, les seules avec un écart et des échanges corrects
 TOUR = 3  # une crypto seulement surveillée est réanalysée toutes les 3 heures, chacune son tour
 TOURS, MINI = 600_000, 14
-APK = 12  # version de l'appli Android attendue par la page (voir Principale.VERSION)
+APK = 13  # version de l'appli Android attendue par la page (voir Principale.VERSION)
 NTFY = "https://ntfy.sh"
 PAGE = "https://zayx003-ui.github.io/Acti/"
 DUREE_REEL = 100  # jours avant extinction automatique du réel
@@ -395,6 +395,8 @@ class Robot:
             if paire not in self.infos or paire not in self.prix or any(x["paire"] == paire for x in self._restes()):
                 return
             lu = self._supertrend(k, scalp.AUTO_MINUTES)
+            if lu:  # l'écran montre ce que Revolut X dit vraiment : son graphique peut venir d'ailleurs
+                a["lu"] = [lu["sens"], lu["depuis"], self.now()]
             if not lu or not sc.a_prendre(lu, self.now()):
                 return
             self.lire_prix()

@@ -57,7 +57,7 @@ import org.json.JSONObject;
 /** Affiche la page chiffrée du bot. L'appli ne contient aucun mot de passe ni aucune clé. */
 public class Principale extends Activity {
     static final String SITE = "https://zayx003-ui.github.io/Acti/";
-    static final int VERSION = 12;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
+    static final int VERSION = 13;  // à augmenter avec robot.APK quand la page a besoin d'une appli plus récente
     private WebView web;
     private ValueCallback<Uri[]> choixFichier;
     private String ecran = "";
@@ -340,6 +340,19 @@ public class Principale extends Activity {
             } catch (RuntimeException e) {
                 return false;
             }
+        }
+
+        /** Bougies de Revolut X pour le graphique du Scalper : la page n'a pas le droit de les lire elle-même. Réponse dans SCALP.recu. */
+        @JavascriptInterface
+        public void bougies(String k, int m) {
+            if (k == null || !k.matches("[A-Z]{2,6}") || m < 1 || m > 60) return;
+            new Thread(() -> {
+                String l = "null";
+                try {
+                    l = Scalpeur.enTexte(k, m);
+                } catch (Exception e) { /* la page réessaiera */ }
+                dire("window.SCALP&&SCALP.recu('" + k + "'," + m + "," + l + ")");
+            }).start();
         }
 
         /** Crypto et durée choisies dans le Scalper : le grand widget montre la même. Aucun montant ici. */

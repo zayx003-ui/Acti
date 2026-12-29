@@ -77,10 +77,11 @@ if adb root > /dev/null 2>&1; then
     sleep 6; adb shell dumpsys notification --noredact > /tmp/notifs.txt; adb shell cat /data/data/fr.acti.bot/shared_prefs/acti.xml > /tmp/apres.xml || true
     if grep -q 'Je te préviens quand SuperTrend passe en BUY : Solana et Pepe' /tmp/notifs.txt && grep -q 'scalp_vu_SOL15' /tmp/apres.xml && grep -q 'scalp_vu_PEPE5' /tmp/apres.xml; then bon=oui; echo "scalping prêt après $((i * 6)) s"; break; fi
   done
-  if [ "$bon" = non ]; then cat /tmp/apres.xml; grep -E 'android.(title|text)=' /tmp/notifs.txt | sort -u; adb logcat -d | grep -iE 'acti|ForegroundService' | tail -40; echo "::error::Scalping : rien n'est surveillé"; exit 1; fi
+  if [ "$bon" = non ]; then cat /tmp/apres.xml; grep -E 'android.(title|text)=' /tmp/notifs.txt | sort -u; adb shell pidof fr.acti.bot; adb logcat -d | grep -E 'ActiScalp|fr\.acti\.bot|Killing|AndroidRuntime' | grep -vE 'WindowManager|CoreBack|InputManager|ImeTracker|chromium' | tail -45; echo "::error::Scalping : rien n'est surveillé"; exit 1; fi
   adb shell am start-foreground-service -n fr.acti.bot/.Suivi -a essai > /dev/null; sleep 3
   adb shell dumpsys notification --noredact | grep -q 'BUY Solana (essai'
   adb exec-out screencap -p > android/sortie/scalp.png || true
+  adb logcat -d -s ActiScalp | grep -oE '(SOL|PEPE) [0-9]+ min : .*' | sort -u | while read -r l; do echo "::notice::Signal lu par le téléphone : $l"; done
   adb logcat -d > /tmp/log3.txt; if grep -E "FATAL EXCEPTION|ANR in fr.acti" -A12 /tmp/log3.txt; then exit 1; fi
   echo "::notice::Scalping : SuperTrend lu sur les vrais prix, notification BUY affichée"
 fi

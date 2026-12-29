@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Prévient dès que SuperTrend passe en BUY, et réveille le bot si la personne a allumé l'Auto. Il ne lit que des prix publics (Kraken) : il ne peut ni acheter, ni vendre. */
+/** Prévient dès que SuperTrend passe en BUY, et réveille le bot si la personne a allumé l'Auto. Il ne lit que des prix publics (Revolut X, et Kraken pour Pepe) : il ne peut ni acheter, ni vendre. */
 class Scalpeur {
     private final Context c;
     private final SharedPreferences pref;
@@ -56,7 +56,37 @@ class Scalpeur {
         c.getSystemService(NotificationManager.class).createNotificationChannel(n);
     }
 
+    private static final Object TOUR = new Object();
+    private static long dernier;
+
+    /**
+     * Les bougies du Scalper, la dernière étant celle en cours. Le vrai argent suit Revolut X, comme le bot : sinon l'écran et le bot se contredisent.
+     * Pepe est virtuel et reste sur Kraken. Prix publics dans les deux cas, sans aucune clé.
+     */
     static List<double[]> bougies(String k, int minutes) throws Exception {
+        return "PEPE".equals(k) ? kraken(k, minutes) : revolut(k, minutes);
+    }
+
+    private static List<double[]> revolut(String k, int minutes) throws Exception {
+        if (!k.matches("[A-Z]{2,6}") || minutes < 1 || minutes > 60) throw new IllegalArgumentException();
+        long now;
+        synchronized (TOUR) {  // Revolut X accepte une demande par seconde
+            long attente = dernier + 1_100 - System.currentTimeMillis();
+            if (attente > 0) Thread.sleep(Math.min(attente, 1_100));
+            now = dernier = System.currentTimeMillis();
+        }
+        JSONArray d = new JSONObject(new String(Nouvelles.telecharger("https://revx.revolut.com/api/1.0/public/candles/" + k + "-EUR?interval=" + minutes + "&since=" + (now - 400L * minutes * 60_000) + "&until=" + now + "&region=EEA"), "UTF-8")).getJSONArray("data");
+        java.util.TreeMap<Long, double[]> l = new java.util.TreeMap<>();
+        for (int i = 0; i < d.length(); i++) {
+            JSONObject x = d.getJSONObject(i);
+            double o = x.getDouble("open"), h = x.getDouble("high"), b = x.getDouble("low"), f = x.getDouble("close");
+            if (b <= 0 || b > Math.min(o, f) || h < Math.max(o, f)) continue;  // bougie impossible
+            l.put(x.getLong("start"), new double[]{x.getLong("start"), o, h, b, f});
+        }
+        return new ArrayList<>(l.values());
+    }
+
+    private static List<double[]> kraken(String k, int minutes) throws Exception {
         long depuis = System.currentTimeMillis() / 1000 - 400L * minutes * 60;
         JSONObject r = new JSONObject(new String(Nouvelles.telecharger("https://api.kraken.com/0/public/OHLC?pair=" + Guet.kraken(k) + "EUR&interval=" + minutes + "&since=" + depuis), "UTF-8")).getJSONObject("result");
         List<double[]> l = new ArrayList<>();
@@ -72,6 +102,17 @@ class Scalpeur {
         return l;
     }
 
+    /** Les mêmes bougies, pour le graphique de la page : [[heure, ouverture, haut, bas, clôture], …]. */
+    static String enTexte(String k, int minutes) throws Exception {
+        StringBuilder s = new StringBuilder("[");
+        for (double[] x : bougies(k, minutes)) {
+            s.append(s.length() == 1 ? "[" : ",[").append((long) x[0]);
+            for (int i = 1; i < 5; i++) s.append(',').append(x[i]);
+            s.append(']');
+        }
+        return s.append(']').toString();
+    }
+
     /** Un tour. Rend le temps à attendre avant le suivant : quelques secondes après la fin de la prochaine bougie. */
     long tour() throws Exception {
         JSONArray l = new JSONArray(pref.getString("scalp", "[]"));
@@ -84,14 +125,15 @@ class Scalpeur {
             boolean virtuel = x.optBoolean("v");
             if (!k.matches("[A-Z]{2,6}") || m < 1 || m > 60) continue;
             long now = System.currentTimeMillis(), pas = m * 60_000L, finie = now / pas * pas;
-            if (lu.getOrDefault(k + m, 0L) < finie && now - finie >= 3_000) {
+            if (lu.getOrDefault(k + m, 0L) < finie && now - finie >= 6_000) {
                 Trend t = Trend.lire(bougies(k, m), m, now);
                 if (t.sens != 0) {
+                    android.util.Log.i("ActiScalp", k + " " + m + " min : " + (t.sens > 0 ? "BUY" : "SELL") + " depuis " + (now - t.depuis) / 60_000 + " min");
                     lu.put(k + m, finie);
                     juger(x, k, m, virtuel, t, now, w.optBoolean("silence"), !virtuel && tenu != null && k.equals(tenu.optString("k")) || x.optBoolean("tient"), !virtuel && auto != null && m == auto.optInt("m") && k.equals(auto.optString("k")));
                 }
             }
-            pause = Math.min(pause, lu.getOrDefault(k + m, 0L) < finie ? 5_000 : finie + pas - now + 3_500);
+            pause = Math.min(pause, lu.getOrDefault(k + m, 0L) < finie ? 5_000 : finie + pas - now + 6_500);
         }
         if (tenu != null) {  // un vrai scalp est en cours : si son stop est touché, le bot doit le savoir tout de suite
             List<double[]> b = bougies(tenu.getString("k"), 1);

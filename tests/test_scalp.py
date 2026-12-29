@@ -241,6 +241,7 @@ class Scalping(Direct):
         for _ in range(4):
             self.attendre(10)
         self.assertEqual((self.achats(), self.p), ([], None))
+        self.assertEqual(self.r.vue()["scalp"]["auto"]["lu"][:2], [1, self.lu["depuis"]])  # la page peut dire pourquoi il attend
 
     def test_auto_rebelote(self):
         self.signal(-1)

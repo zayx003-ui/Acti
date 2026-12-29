@@ -193,6 +193,6 @@ class Scalp(Compte):
             pos = {**{x: p[x] for x in ("paye", "entree_prix", "stop", "entree", "quantite", "dernier")}, "k": p["paire"].split("-")[0], "minutes": p.get("minutes", 15), "protege": bool(p.get("protection")),
                    "vente": bool(p.get("a_vendre")), "auto": bool(p.get("auto")), "gain": p["quantite"] * p["dernier"] * (1 - p["taux"]) - p["paye"]}
         t, a = e["trades"], e.get("auto")
-        return {"auto": a and {**{x: a[x] for x in ("k", "somme", "t", "vu", "cum", "n")}, "mise": self.mise()}, "possibles": possibles, "noms": CRYPTOS, "minutes": MINUTES, "min": MIN, "max": garde.PLAFOND, "libre": libre, "pos": pos, "cherche": self.occupe() if not p else None,
+        return {"auto": a and {**{x: a[x] for x in ("k", "somme", "t", "vu", "cum", "n")}, "mise": self.mise(), "lu": a.get("lu")}, "possibles": possibles, "noms": CRYPTOS, "minutes": MINUTES, "min": MIN, "max": garde.PLAFOND, "libre": libre, "pos": pos, "cherche": self.occupe() if not p else None,
                 "gagne": e["gagne"], "nb": len(t), "gagnants": sum(x["pnl"] > 0 for x in t),
                 "trades": [{x: y[x] for x in ("paire", "entree", "sortie", "pnl", "paye", "motif")} for y in t[:-9:-1]]}
