@@ -140,15 +140,17 @@ window.PLUS = (() => {
 
   document.addEventListener('click', e => {
     if (!S) return; const b = e.target.closest('button'), h = e.target.closest('[data-tourne]'); if (!b) { if (h && !e.target.closest('a')) retourner(h); return; } const d = b.dataset;
-    if ('relancer' in d) location.reload(); else if ('grand' in d) agrandir(b); else if ('film' in d) film(); else if (d.b2) { per2 = d.b2; vue(1); } else if (d.forme) { forme = d.forme; met('forme', forme); vue(1); } else if (d.silence) { if (S.silence !== (d.silence === 'oui')) envoyer('silence', { actif: d.silence === 'oui' }); } else if (d.retourne) { met('retourne', d.retourne); vue(1); } else if ('lg' in d) { met('longueur', d.lg || null); vue(1); } else if (d.wid) { avis((d.wid === 'grand' ? Acti.widgetGrand() : Acti.widget(d.wid === 'pepite')) ? 'Ton téléphone va te demander de confirmer.' : 'Ton écran d’accueil refuse l’ajout direct.'); } else if (d.eco) { Acti.eco(d.eco === 'oui'); vue(1); } else if ('infos' in d) Acti.infos(); else if ('sauve' in d) sauver(); else if ('reprend' in d) reprendre();
+    if ('relancer' in d) location.reload(); else if ('grand' in d) agrandir(b); else if ('film' in d) film(); else if (d.b2) { per2 = d.b2; vue(1); } else if (d.forme) { forme = d.forme; met('forme', forme); vue(1); } else if (d.silence) { if (S.silence !== (d.silence === 'oui')) envoyer('silence', { actif: d.silence === 'oui' }); } else if (d.retourne) { met('retourne', d.retourne); vue(1); } else if ('lg' in d) { met('longueur', d.lg || null); vue(1); } else if (d.wid) { avis((d.wid === 'grand' ? Acti.widgetGrand() : Acti.widget(d.wid === 'pepite')) ? 'Ton téléphone va te demander de confirmer.' : 'Ton écran d’accueil refuse l’ajout direct.'); } else if ('infos' in d) Acti.infos(); else if ('sauve' in d) sauver(); else if ('reprend' in d) reprendre();
   });
   $('vue').addEventListener('input', e => { const t = e.target; if (t.id === 'rech') { cherche = t.value; filtrer(); } else if (t.id === 'ceur') { conv.eur = t.value; $('cres').innerHTML = calcul(); } });
   $('vue').addEventListener('change', e => { const t = e.target; if (t.id === 'tri') { tri = t.value; t.blur(); vue(1); } else if (t.id === 'cc') { conv.c = t.value; $('cres').innerHTML = calcul(); } });
 
+  /* Une appli du 29 décembre laissait dormir le téléphone entre deux regards, et le Scalper pouvait rater son réveil. Tout reste en direct. */
+  try { if (window.Acti?.ecoEtat?.()) Acti.eco(false); } catch { /* autre appli */ }
   window.NOMSC = nomC; window.avis = avis;
   setInterval(() => { if (!S || document.hidden || !lireCleIA() || new Date().getHours() < 20 || PEPITE.inactif() < 2e4 || document.querySelector('dialog[open]')) return; if (!VIE.unJour('bilan-ia')) return; PAGES.bilanSoir(() => ({ S, mode })).then(ok => { if (ok) { PEPITE.jouer('journal'); VIE.dire('Ton bilan du soir est prêt. Touche-moi !', 9000); } }); }, 2e4);
 
   /* --- ouverture animée --- */
-  function intro() { const a = lit('ouvre'); met('ouvre', Date.now()); const raccourci = decodeURIComponent(location.hash.slice(1)); if (ECR[raccourci]) { setTimeout(() => PAGE.aller(raccourci), 60); history.replaceState(null, '', location.pathname + location.search); } if (Date.now() - a > 6e4) window.MOUV?.rideau(); }
+  function intro() { const a = lit('ouvre'); met('ouvre', Date.now()); const raccourci = decodeURIComponent(location.hash.slice(1)); if (ECR[raccourci] || raccourci === 'Marché') { setTimeout(() => PAGE.aller(raccourci), 60); history.replaceState(null, '', location.pathname + location.search); } if (Date.now() - a > 6e4) window.MOUV?.rideau(); }
   return { maj, livret, bilan, agenda, titres, camembert, outils, trier, tuile, carte: () => forme === 'carte', convertir, infos, reglages, intro, lit, met, deux, quand };
 })();

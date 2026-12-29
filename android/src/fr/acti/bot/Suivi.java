@@ -1,6 +1,5 @@
 package fr.acti.bot;
 
-import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -8,14 +7,11 @@ import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
-import android.os.BatteryManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
-import android.util.Log;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -30,21 +26,13 @@ import java.util.Locale;
  * Suivi en direct, si la personne l'a demandé. Sert aussi à prévenir quand SuperTrend passe en BUY (voir Scalpeur). Regarde le prix chez Kraken (public, sans compte), et le compare aux ordres que la grille a laissés
  * chez Revolut X. Dès qu'un ordre est touché : une notification tout de suite, puis un passage du bot, qui confirme avec le vrai résultat.
  * Il ne connaît aucune clé Revolut X : il ne peut ni acheter, ni vendre.
- * Écran éteint et sur batterie, le téléphone dort entre deux regards : une alarme le réveille. Il reste éveillé s'il charge,
- * si un vrai scalp est en cours, ou si un ordre vient d'être touché (voir `vigilant` et `dormir`).
  */
 public class Suivi extends Service {
     static final int FIXE = 7001, TOUCHE = 7100;
-    private static final int GRILLE = 0, SCALP = 1;
     private static volatile boolean marche;
-    private static volatile Suivi moi;
     private volatile Thread fil, fil2;
     private PowerManager.WakeLock eveil;
     private volatile Notification derniere;  // la dernière montrée
-    private final Object sommeil = new Object();
-    private final boolean[] eveille = {true, true}, secoue = new boolean[2];  // un par fil : a besoin du téléphone éveillé ; doit regarder tout de suite
-    private final long[] prochain = new long[2], regard = new long[2];
-    private BroadcastReceiver ecran;
 
     static boolean voulu(Context c) {
         return c.getSharedPreferences("acti", MODE_PRIVATE).getBoolean("direct", false);
@@ -70,26 +58,6 @@ public class Suivi extends Service {
         try {
             c.startForegroundService(new Intent(c, Suivi.class));
         } catch (RuntimeException e) { /* prochain essai dans 15 minutes, ou à l'ouverture de l'appli */ }
-    }
-
-    /** L'alarme du prochain regard. Si Android ou Xiaomi avait coupé le service, elle le relance. */
-    public static class Reveil extends BroadcastReceiver {
-        @Override
-        public void onReceive(Context c, Intent i) {
-            Suivi s = moi;
-            if (s != null && marche) s.sonner();
-            else demarrer(c);
-        }
-    }
-
-    static boolean eco(Context c) {
-        return c.getSharedPreferences("acti", MODE_PRIVATE).getBoolean("eco", true);
-    }
-
-    /** Le réglage vient de changer : on regarde tout de suite, avec le nouveau rythme. */
-    static void secouer() {
-        Suivi s = moi;
-        if (s != null) s.regarder(0);
     }
 
     /** Au démarrage du téléphone et après une mise à jour de l'appli. */
@@ -121,17 +89,8 @@ public class Suivi extends Service {
         }
         if (fil == null) {
             marche = true;
-            moi = this;
             eveil = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "acti:suivi");
             eveil.setReferenceCounted(false);
-            eveil.acquire(10 * 60_000L);
-            ecran = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context c, Intent e) {
-                    regarder(30_000);  // la personne regarde son téléphone : prix frais
-                }
-            };
-            registerReceiver(ecran, new IntentFilter(Intent.ACTION_SCREEN_ON));
             fil = new Thread(this::boucle);
             fil.start();
             fil2 = new Thread(this::scalper);
@@ -143,91 +102,12 @@ public class Suivi extends Service {
     @Override
     public void onDestroy() {
         marche = false;
-        moi = null;
-        if (ecran != null) unregisterReceiver(ecran);
-        ecran = null;
-        getSystemService(AlarmManager.class).cancel(reveil());
         for (Thread f : new Thread[]{fil, fil2}) if (f != null) f.interrupt();
         fil = fil2 = null;
         if (eveil != null && eveil.isHeld()) eveil.release();
         super.onDestroy();
     }
 
-    // ------------------------------------------------------------------ sommeil du téléphone
-    private PendingIntent reveil() {
-        return PendingIntent.getBroadcast(this, 91, new Intent(this, Reveil.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-    }
-
-    private boolean allume() {
-        return getSystemService(PowerManager.class).isInteractive();
-    }
-
-    /** Vrai : le téléphone reste éveillé comme avant. Il charge, un vrai scalp est en cours, ou la personne ne veut pas de l'économie. */
-    private boolean vigilant() {
-        if (!eco(this)) return true;
-        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return true;
-        try {
-            return new JSONObject(getSharedPreferences("acti", MODE_PRIVATE).getString("widget", "{}")).optJSONObject("scalp") != null;
-        } catch (org.json.JSONException e) {
-            return false;
-        }
-    }
-
-    /** Attend le prochain regard. Si les deux fils dorment, le téléphone peut dormir aussi : une alarme le réveillera à l'heure. */
-    private void dormir(int qui, long pause, boolean vigilant) throws InterruptedException {
-        long fin = System.currentTimeMillis() + pause;
-        synchronized (sommeil) {
-            if ((qui == GRILLE ? fil : fil2) != Thread.currentThread()) throw new InterruptedException();  // service arrêté entre-temps
-            prochain[qui] = fin;
-            eveille[qui] = vigilant || pause < 30_000;
-            while (marche && !secoue[qui]) {
-                long reste = fin - System.currentTimeMillis();
-                if (reste <= 0) break;
-                if (eveille[GRILLE] || eveille[SCALP]) eveil.acquire(10 * 60_000L);
-                else {
-                    programmer(Math.min(prochain[GRILLE], prochain[SCALP]));
-                    if (eveil.isHeld()) eveil.release();
-                }
-                sommeil.wait(reste);
-            }
-            if (!marche) throw new InterruptedException();
-            secoue[qui] = false;
-            eveille[qui] = true;
-            regard[qui] = System.currentTimeMillis();
-            eveil.acquire(10 * 60_000L);
-        }
-        Log.i("ActiSuivi", qui == GRILLE ? "regard grille" : "regard scalp");
-    }
-
-    private void programmer(long t) {
-        AlarmManager a = getSystemService(AlarmManager.class);
-        try {
-            if (Build.VERSION.SDK_INT < 31 || a.canScheduleExactAlarms()) a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, reveil());
-            else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, reveil());
-        } catch (RuntimeException e) {
-            a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, reveil());
-        }
-    }
-
-    /** L'alarme sonne : le téléphone reste éveillé le temps que les fils regardent. Ils le rendormiront. */
-    private void sonner() {
-        synchronized (sommeil) {
-            eveil.acquire(60_000L);
-            sommeil.notifyAll();
-        }
-    }
-
-    /** Réveille les fils qui n'ont pas regardé depuis `age` millisecondes. */
-    private void regarder(long age) {
-        long now = System.currentTimeMillis();
-        synchronized (sommeil) {
-            for (int i = 0; i < 2; i++) if (now - regard[i] >= age) secoue[i] = true;
-            sommeil.notifyAll();
-        }
-    }
-
-    // ------------------------------------------------------------------ notifications et regards
     private Notification fixe(String titre, String court, String texte) {
         return fixe(titre, court, texte, null);
     }
@@ -280,20 +160,19 @@ public class Suivi extends Service {
         Scalpeur s = new Scalpeur(this);
         int rates = 0;
         while (marche && Thread.currentThread() == fil2) {
-            boolean allume = allume(), vif = vigilant();
-            long pause = allume ? 20_000 : 30 * 60_000L;
+            long pause = 20_000;
             if (WidgetGrand.regarde(this)) WidgetGrand.rafraichir(this, false);  // le grand widget profite du suivi
             if (Scalpeur.voulu(this)) {
+                eveil.acquire(10 * 60_000L);
                 try {
-                    pause = s.tour();
-                    if (allume) pause = Math.min(pause, 20_000);  // on regarde souvent si la personne a changé de crypto
+                    pause = Math.min(s.tour(), 20_000);  // on regarde souvent si la personne a changé de crypto
                     rates = 0;
                 } catch (Exception e) {
-                    pause = Math.min(allume || vif ? 60_000L : 600_000L, 5_000L << Math.min(7, rates++));  // pas de réseau de la nuit : de moins en moins souvent
+                    pause = Math.min(60_000L, 5_000L << Math.min(4, rates++));
                 }
             }
             try {
-                dormir(SCALP, pause, vif);
+                Thread.sleep(pause);
             } catch (InterruptedException e) {
                 return;
             }
@@ -309,9 +188,8 @@ public class Suivi extends Service {
         String affiche = "";
         while (marche && Thread.currentThread() == fil) {
             long pause = 60_000, now = System.currentTimeMillis();
-            boolean vif = vigilant(), dort = !vif && !allume();
             try {
-                if (now - lu >= (attente > 0 ? 15_000 : dort ? 570_000 : 300_000)) {
+                if (now - lu >= (attente > 0 ? 15_000 : 300_000)) {
                     lu = now;
                     try {
                         nouvelles.verifier();
@@ -332,11 +210,13 @@ public class Suivi extends Service {
                 if (!voulu(this)) {
                     titre = "Scalping surveillé";
                     texte = court = "Je te préviens quand SuperTrend passe en BUY : " + Scalpeur.noms(this) + ".";
-                    pause = dort ? Guet.pauseEco(System.currentTimeMillis()) : 20_000;
+                    pause = 20_000;
                 } else if (guet == null || guet.length() == 0) {
                     texte = court = "La grille n'a pas d'ordre en attente.";
-                    pause = attente > 0 ? 15_000 : dort ? Guet.pauseEco(System.currentTimeMillis()) : 300_000;
+                    if (eveil.isHeld() && !Scalpeur.voulu(this)) eveil.release();
+                    pause = attente > 0 ? 15_000 : 300_000;
                 } else {
+                    eveil.acquire(10 * 60_000L);
                     StringBuilder noms = new StringBuilder(), phrase = new StringBuilder(), resume = new StringBuilder();
                     for (int i = 0; i < guet.length(); i++) noms.append(i == 0 ? "" : ",").append(Guet.kraken(guet.getJSONObject(i).getString("k"))).append("EUR");
                     JSONObject r = new JSONObject(new String(Nouvelles.telecharger("https://api.kraken.com/0/public/Ticker?pair=" + noms), "UTF-8")).getJSONObject("result");
@@ -394,7 +274,7 @@ public class Suivi extends Service {
                         double gain = Guet.gain(euros, tenu, w.optDouble("frais", 0), w.getDouble("somme"));
                         titre = (gain < -0.05 ? "📉" : gain > 0.05 ? "📈" : "⚖️") + " Ta grille : " + pour(gain);
                     }
-                    pause = attente > 0 ? 15_000 : dort ? Guet.pauseEco(System.currentTimeMillis()) : Guet.pause(proche);
+                    pause = attente > 0 ? 15_000 : Guet.pause(proche);
                 }
                 rates = 0;
                 StringBuilder tout = new StringBuilder(titre + texte);
@@ -407,7 +287,7 @@ public class Suivi extends Service {
                 if (rates >= 3) affiche = "";
             }
             try {
-                dormir(GRILLE, pause, vif || attente > 0);
+                Thread.sleep(pause);
             } catch (InterruptedException e) {
                 return;
             }

@@ -16,8 +16,6 @@ public class GuetEssai {
         ok(!Guet.touche(true, 100, 0, 0, 0) && !Guet.touche(false, 100, 0, 0, 0), "prix absent : jamais d'alerte");
         ok(Math.abs(Guet.distance(true, 104, 100) - 4) < 1e-9 && Math.abs(Guet.distance(false, 96, 100) - 4) < 1e-9 && Guet.distance(true, 90, 100) == 0, "distance");
         ok(Guet.pause(.1) == 15_000 && Guet.pause(.7) == 30_000 && Guet.pause(3) == 60_000, "pause");
-        long rond = 1_790_000_100_000L;  // la fin d'une bougie de 15 minutes
-        ok(rond % 900_000 == 0 && Guet.pauseEco(rond + 3_500) == 90_000 && Guet.pauseEco(rond - 40_000) == 43_500 && Guet.pauseEco(rond - 10_000) == 103_500, "écran éteint : toutes les 1 min 30, calé sur les bougies");
         ok(Math.abs(Guet.gain(2.5, 2.6, 0, 5) - 2) < 1e-9 && Guet.gain(2.5, 2.5, .09, 5) < 0 && Guet.gain(1, 1, 0, 0) == 0, "gain");
         double h = Guet.heures(.5, 100, 96, 104, .005);
         ok(Math.abs(h - 70.33) < .1 && Guet.heures(.8, 100, 96, 104, .005) > h && Guet.heures(.5, 103.5, 96, 104, .005) < h && Guet.heures(.5, 100, 96, 104, .01) < h / 3, "durée");

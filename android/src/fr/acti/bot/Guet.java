@@ -20,15 +20,6 @@ final class Guet {
         return distance < 0.4 ? 15_000 : distance < 1 ? 30_000 : 60_000;
     }
 
-    /**
-     * Écran éteint et sur batterie : un regard toutes les 1 min 30 (choix de la personne), calé sur l'horloge plus un instant.
-     * Tous les dix regards tombent sur la fin d'une bougie de 15 minutes : un seul réveil sert alors aussi au Scalper.
-     */
-    static long pauseEco(long now) {
-        long p = 90_000 - now % 90_000 + 3_500;
-        return p < 30_000 ? p + 90_000 : p;
-    }
-
     /** Gain ou perte de toute la grille, en % de la somme de départ, au prix du moment. `tenu` : valeur des cryptos encore tenues. */
     static double gain(double euros, double tenu, double frais, double somme) {
         return somme > 0 ? 100 * ((euros + tenu * (1 - frais / 100)) / somme - 1) : 0;
